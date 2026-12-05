@@ -1,0 +1,52 @@
+name: Código de terceros
+
+# Compila SQLite e ImGui una sola vez y lo guarda en caché: solo se recompila si cambian sus ficheros descargados o las opciones de compilación.
+on:
+  workflow_call:
+
+jobs:
+  thirdparty:
+    runs-on: ubuntu-latest
+    container:
+      image: openorbisofficial/toolchain:latest
+    steps:
+      - name: 📥 Checkout Código
+        uses: actions/checkout@v4
+
+      - name: ⬇️ Bajar dependencias
+        uses: actions/download-artifact@v4
+        with:
+          name: dependencias
+          path: .
+
+      - name: 🔑 Clave de la caché
+        id: key
+        run: |
+          key=$( (find app/utils/imgui app/utils/sqlite -type f | sort | xargs sha256sum; cat app/utils/core/imguiAssert.hpp .github/workflows/ci-thirdparty.yml) | sha256sum | cut -d' ' -f1)
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+
+      - name: ♻️ Restaurar caché
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: thirdparty.a
+          key: thirdparty-${{ steps.key.outputs.key }}
+
+      - name: 🔨 Compilar SQLite e ImGui (OpenOrbis)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          TC="$OO_PS4_TOOLCHAIN"
+          CFLAGS="--target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -c -O2 -w -D__ORBIS__ -isysroot $TC -isystem $TC/include"
+          mkdir -p build/tp
+          for f in $(find app/utils/imgui -name '*.cpp'); do
+            clang++ $CFLAGS -std=c++17 -isystem $TC/include/c++/v1 -I . -include app/utils/core/imguiAssert.hpp -I app/utils/imgui -o "build/tp/$(echo $f | tr / _).o" $f || exit 1
+          done
+          clang $CFLAGS -DSQLITE_OMIT_LOAD_EXTENSION -DSQLITE_THREADSAFE=1 -DSQLITE_TEMP_STORE=3 -o build/tp/sqlite3.o app/utils/sqlite/sqlite3.c || exit 1
+          llvm-ar rcs thirdparty.a build/tp/*.o
+
+      - name: ⬆️ Subir la librería
+        uses: actions/upload-artifact@v4
+        with:
+          name: terceros
+          path: thirdparty.a
+          retention-days: 1

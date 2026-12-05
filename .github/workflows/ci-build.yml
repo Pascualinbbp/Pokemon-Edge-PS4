@@ -1,0 +1,104 @@
+name: Compilar y publicar
+
+# Une lo que han preparado los demás trabajos, compila el código del juego, empaqueta el .pkg y publica la release.
+on:
+  workflow_call:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: openorbisofficial/toolchain:latest
+    steps:
+      - name: 📥 Checkout Código
+        uses: actions/checkout@v4
+
+      - name: ⬇️ Bajar dependencias
+        uses: actions/download-artifact@v4
+        with:
+          name: dependencias
+          path: .
+
+      - name: ⬇️ Bajar base de datos
+        uses: actions/download-artifact@v4
+        with:
+          name: base-de-datos
+          path: app/data/db
+
+      - name: ⬇️ Bajar código de terceros compilado
+        uses: actions/download-artifact@v4
+        with:
+          name: terceros
+          path: .
+
+      - name: 🏷️ Extraer Configuración del Release
+        run: |
+          apt-get update -qq && apt-get install -y -qq jq zip >/dev/null
+          jq -r '.configs | "TAG=\(.tag)\nREL_NAME=\(.name)\nDESC=\(.description)\nPRE=\(.prerelease)\nLATEST=\(.make_latest)"' release_config.json >> "$GITHUB_ENV"
+          jq -r '.userjson.version' release_config.json > version.txt
+          mkdir -p app/data
+          jq '.userjson' release_config.json > app/data/version.json
+          cp app/data/version.json version.json
+          echo "[LOG] Configuración de release y versión guardadas."
+
+      - name: 🔨 Compilar el juego (OpenOrbis, software render)
+        run: |
+          TC="$OO_PS4_TOOLCHAIN"
+          CXXFLAGS="--target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -c -O2 -w -D__ORBIS__ -isysroot $TC -isystem $TC/include -isystem $TC/include/c++/v1 -std=c++17 -fno-strict-aliasing -I . -I app/utils/soft -I app/utils/directxmath -I app/utils/sqlite -I app/utils/imgui -I app/utils -include app/utils/core/imguiAssert.hpp"
+          mkdir -p build/obj
+          find app -name '*.cpp' | grep -v '^app/utils/imgui/' | sort > sources.txt
+          echo main.cpp >> sources.txt
+          while read -r f; do echo "clang++ $CXXFLAGS -o build/obj/$(echo $f | tr / _).o $f"; done < sources.txt | xargs -P "$(nproc)" -I{} sh -c "{}" || exit 1
+          ld.lld -m elf_x86_64 -pie --script "$TC/link.x" --eh-frame-hdr -L"$TC/lib" \
+            -lc -lkernel -lc++ -lSceVideoOut -lScePad -lSceUserService -lSceAudioOut -lSceNet -lSceHttp -lSceSsl -lSceSysmodule \
+            "$TC/lib/crt1.o" build/obj/*.o thirdparty.a -o build/PokemonEdge.elf || exit 1
+          mkdir -p pkg
+          "$TC/bin/linux/create-fself" -in=build/PokemonEdge.elf -out=build/PokemonEdge.oelf --eboot pkg/eboot.bin --paid 0x3800000000000011
+
+      - name: 📦 Empaquetar PokemonEdge.pkg (assets/, base de datos y version.json van como ficheros dentro del .pkg)
+        run: |
+          TC="$OO_PS4_TOOLCHAIN"; P="$TC/bin/linux/PkgTool.Core"
+          TITLE_ID=PKEDG0001; CONTENT_ID=IV0000-PKEDG0001_00-POKEMONEDGE00000
+          APP_VER=$(awk -F. '{printf "%02d.%02d", $1, $2}' version.txt)
+          cd pkg
+          mkdir -p sce_sys/about sce_module data
+          cp ../sce_sys/icon0.png sce_sys/; cp ../sce_sys/about/right.sprx sce_sys/about/; cp ../sce_module/* sce_module/
+          cp -r ../assets assets; find assets \( -name '.gitkeep' -o -name '*.ico' \) -delete
+          cp ../app/data/db/pokemonEdge.db data/pokemonEdge.db
+          cp ../app/data/version.json data/version.json
+          if find assets -name '* *' | grep -q .; then echo "Hay assets con espacios en el nombre."; exit 1; fi
+          S=sce_sys/param.sfo
+          "$P" sfo_new $S
+          "$P" sfo_setentry $S APP_TYPE --type Integer --maxsize 4 --value 1
+          "$P" sfo_setentry $S APP_VER --type Utf8 --maxsize 8 --value "$APP_VER"
+          "$P" sfo_setentry $S ATTRIBUTE --type Integer --maxsize 4 --value 0
+          "$P" sfo_setentry $S CATEGORY --type Utf8 --maxsize 4 --value gd
+          "$P" sfo_setentry $S CONTENT_ID --type Utf8 --maxsize 48 --value "$CONTENT_ID"
+          "$P" sfo_setentry $S DOWNLOAD_DATA_SIZE --type Integer --maxsize 4 --value 0
+          "$P" sfo_setentry $S SYSTEM_VER --type Integer --maxsize 4 --value 0
+          "$P" sfo_setentry $S TITLE --type Utf8 --maxsize 128 --value "Pokemon Edge"
+          "$P" sfo_setentry $S TITLE_ID --type Utf8 --maxsize 12 --value "$TITLE_ID"
+          "$P" sfo_setentry $S VERSION --type Utf8 --maxsize 8 --value "$APP_VER"
+          FILES=$(find . -type f ! -name '*.gp4' ! -name '*.pkg' | sed 's#^\./##' | sort | tr '\n' ' ')
+          "$TC/bin/linux/create-gp4" -out pkg.gp4 --content-id="$CONTENT_ID" --files "$FILES"
+          "$P" pkg_build pkg.gp4 .
+          cp ./*.pkg ../PokemonEdge.pkg
+
+      - name: 🗂️ Preparar ZIP Final
+        run: zip PokemonEdge.zip PokemonEdge.pkg
+
+      - name: 🚀 Publicar en GitHub
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          name: ${{ env.REL_NAME }}
+          body: ${{ env.DESC }}
+          prerelease: ${{ env.PRE == 'true' }}
+          make_latest: ${{ env.LATEST == 'true' }}
+          files: |
+            PokemonEdge.pkg
+            PokemonEdge.zip
+            version.json
+          overwrite: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

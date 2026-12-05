@@ -1,0 +1,69 @@
+name: Dependencias
+
+# Descarga las dependencias de dependencies.json (nlohmann/json, stb, SQLite, ImGui, DirectXMath) y las deja en un artefacto para el resto de trabajos.
+on:
+  workflow_call:
+
+jobs:
+  dependencies:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 📥 Checkout Código
+        uses: actions/checkout@v4
+
+      - name: 📥 Descargar Dependencias desde dependencies.json
+        shell: python
+        run: |
+          import glob, json, os, shutil, subprocess, sys, time, urllib.request, zipfile
+
+          # Descarga con reintentos: GitHub y otros servidores devuelven a veces errores 5xx pasajeros.
+          def get(url, out):
+              for t in range(1, 7):
+                  try:
+                      urllib.request.urlretrieve(url, out); return
+                  except Exception as e:
+                      print(f"[LOG] Intento {t}/6 fallido para {url}: {str(e)[:120]}")
+                      if t == 6: raise
+                      time.sleep(5 * t)
+
+          def copy_mappings(m):
+              for src, dest in (m or {}).items():
+                  files = glob.glob(src)
+                  if not files: sys.exit(f"[ERROR] Sin coincidencias: {src}")
+                  for f in files:
+                      if dest.endswith("/"):
+                          os.makedirs(dest, exist_ok=True); d = os.path.join(dest, os.path.basename(f))
+                      else:
+                          os.makedirs(os.path.dirname(dest) or ".", exist_ok=True); d = dest
+                      print(f"[LOG] Copiando {f} -> {d}"); shutil.copy(f, d)
+
+          if not os.path.exists("dependencies.json"): sys.exit("dependencies.json no existe en la raíz.")
+          dep = json.load(open("dependencies.json", encoding="utf-8"))
+          for f in dep.get("files", []):
+              print(f"[LOG] Archivo: {f['url']} -> {f['dest']}")
+              os.makedirs(os.path.dirname(f["dest"]), exist_ok=True); get(f["url"], f["dest"])
+          for z in dep.get("zips", []):
+              print(f"[LOG] ZIP: {z['url']}"); get(z["url"], "temp_dl.zip")
+              with zipfile.ZipFile("temp_dl.zip") as zf: zf.extractall(z["extract_path"])
+              copy_mappings(z.get("mappings")); os.remove("temp_dl.zip"); shutil.rmtree(z["extract_path"])
+          for g in dep.get("gits", []):
+              print(f"[LOG] Git: {g['url']}")
+              shutil.rmtree(g["temp_dir"], ignore_errors=True)
+              if subprocess.call(["git", "clone", "--quiet", "--depth", "1", g["url"], g["temp_dir"]]): sys.exit(f"git clone falló: {g['url']}")
+              copy_mappings(g.get("mappings")); shutil.rmtree(g["temp_dir"])
+          print("[LOG] Dependencias listas.")
+
+      - name: 📦 Reunir lo descargado (todo lo que no está en el repositorio)
+        run: |
+          mkdir -p deps_out
+          git ls-files --others --exclude-standard | grep -v '^deps_out/' | while read -r f; do
+            mkdir -p "deps_out/$(dirname "$f")"; cp "$f" "deps_out/$f"
+          done
+          echo "[LOG] $(find deps_out -type f | wc -l) ficheros de dependencias."
+
+      - name: ⬆️ Subir dependencias
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependencias
+          path: deps_out
+          retention-days: 1

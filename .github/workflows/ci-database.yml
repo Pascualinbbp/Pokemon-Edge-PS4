@@ -1,0 +1,68 @@
+name: Base de datos
+
+# Traduce la base de datos de Neon (PostgreSQL) a SQLite. No depende de nada más, así que corre a la vez que las dependencias.
+on:
+  workflow_call:
+    secrets:
+      NEON_DATABASE_URL:
+        required: true
+
+jobs:
+  database:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 📥 Checkout Código
+        uses: actions/checkout@v4
+
+      - name: 🗄️ Traducir la base de datos de Neon (PostgreSQL) a SQLite (va dentro del .pkg)
+        shell: python
+        env:
+          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+          PGCLIENTENCODING: UTF8
+        run: |
+          import os, sqlite3, subprocess, sys
+          url = os.environ.get("NEON_DATABASE_URL")
+          if not url: sys.exit("Falta el secret NEON_DATABASE_URL (Settings > Secrets and variables > Actions).")
+
+          def pg(sql):
+              r = subprocess.run(["psql", url, "-X", "-A", "-t", "-q", "-v", "ON_ERROR_STOP=1", "-c", sql], capture_output=True, text=True, encoding="utf-8")
+              if r.returncode: sys.exit("psql falló: " + r.stderr[:300])
+              return [l for l in r.stdout.split("\n") if l]
+
+          # 1) Esquema: cada tabla de public con sus columnas (INTEGER / REAL / TEXT), NOT NULL y clave primaria.
+          SCHEMA = """
+          SELECT format('CREATE TABLE %I (%s%s);', c.relname,
+            (SELECT string_agg(format('%I %s%s', a.attname,
+                CASE WHEN a.atttypid IN (20,21,23,16) THEN 'INTEGER' WHEN a.atttypid IN (700,701,1700) THEN 'REAL' ELSE 'TEXT' END,
+                CASE WHEN a.attnotnull THEN ' NOT NULL' ELSE '' END), ', ' ORDER BY a.attnum)
+             FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped),
+            coalesce((SELECT ', PRIMARY KEY (' || string_agg(quote_ident(a.attname), ', ' ORDER BY k.ord) || ')'
+                      FROM pg_index i CROSS JOIN LATERAL unnest(i.indkey) WITH ORDINALITY AS k(attnum, ord)
+                      JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = k.attnum
+                      WHERE i.indrelid = c.oid AND i.indisprimary), ''))
+          FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+          WHERE n.nspname = 'public' AND c.relkind = 'r' ORDER BY c.relname;
+          """
+          script = ["BEGIN;"] + pg(SCHEMA)
+
+          # 2) Datos: un INSERT por fila, en el orden en que se insertaron (el juego lee algunas tablas por orden).
+          tables = pg("SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind = 'r' ORDER BY c.relname")
+          if not tables: sys.exit("Neon no tiene tablas en el esquema public.")
+          for t in tables:
+              cols = pg(f"""SELECT string_agg(format('coalesce(chr(39) || replace(%I::text, chr(39), repeat(chr(39),2)) || chr(39), ''NULL'')', attname), ', ' ORDER BY attnum) FROM pg_attribute WHERE attrelid = 'public."{t}"'::regclass AND attnum > 0 AND NOT attisdropped""")[0]
+              script += pg(f"""SELECT 'INSERT INTO "{t}" VALUES (' || concat_ws(',', {cols}) || ');' FROM "{t}" ORDER BY ctid""")
+          script.append("COMMIT;")
+
+          os.makedirs("app/data/db", exist_ok=True)
+          path = "app/data/db/pokemonEdge.db"
+          if os.path.exists(path): os.remove(path)
+          db = sqlite3.connect(path); db.executescript("\n".join(script)); db.commit()
+          n = db.execute("SELECT count(*) FROM sqlite_master WHERE type='table'").fetchone()[0]
+          print(f"[LOG] SQLite generado desde Neon: {n} tablas.")
+
+      - name: ⬆️ Subir la base de datos
+        uses: actions/upload-artifact@v4
+        with:
+          name: base-de-datos
+          path: app/data/db/pokemonEdge.db
+          retention-days: 1

@@ -1,0 +1,17 @@
+{
+  "configs": {
+    "tag": "v0.0.2",
+    "name": "Pokemon Edge v0.0.2",
+    "description": "Evolución a 3D con motor de juego propio, interfaz gráfica integrada, nuevas mecánicas y ampliación de la base de datos.",
+    "prerelease": false,
+    "make_latest": true,
+    "branch": "main"
+  },
+  "userjson": {
+    "name": "Pokemon Edge",
+    "version": "0.0.2",
+    "releaseDate": "2026-09-04",
+    "author": "Pascualinbbp",
+    "repository": "https://github.com/Pascualinbbp/Pokemon-Edge-PS4"
+  }
+}
