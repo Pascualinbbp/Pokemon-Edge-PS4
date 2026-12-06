@@ -16,7 +16,7 @@ class FarmWork {
     public:
     static constexpr int   SKILL_CHOP = 1, SKILL_MINE = 2, SKILL_WATER = 3, SKILL_GATHER = 5;
     static constexpr double MAX_OFFLINE = 2.0 * 3600.0;  // como mucho se simulan 2 horas de ausencia
-    static constexpr float CYCLE_SECONDS = 12.0f;        // una tarea con la habilidad a nivel 1 (cada nivel más la acorta un 25 %)
+    static constexpr float CYCLE_SECONDS = 8.0f;        // una tarea con la habilidad a nivel 1 (cada nivel más la acorta un 25 %)
     static constexpr float WORK_SECONDS = 45.0f;         // de cada 60 s trabajan 45 y descansan 15
     static constexpr float REST_SECONDS = 15.0f;
     static constexpr float LEVEL_SPEEDUP = 0.25f;

@@ -4,6 +4,7 @@
 #include "../gameState.hpp"
 #include "../style/guiCards.hpp"
 #include "../style/guiStyle.hpp"
+#include "../window/guiInput.hpp"
 #include "../../engine/world/state/inventory.hpp"
 #include "../../engine/world/state/playerProgress.hpp"
 
@@ -15,7 +16,7 @@ namespace PlayerComponent {
         const ImVec2 screen = ImGui::GetIO().DisplaySize;
         ImDrawList* dl = ImGui::GetWindowDrawList();
         constexpr float MARGIN = 48.0f;
-        if (GuiCards::backButton(ImVec2(MARGIN, MARGIN - 8.0f))) state = back;
+        if (GuiCards::backButton(ImVec2(MARGIN, MARGIN - 8.0f)) || GuiInput::backPressed()) state = back;
         GuiCards::text(dl, ImVec2(MARGIN + 140.0f, MARGIN - 6.0f), IM_COL32(255, 255, 255, 255), "JUGADOR", 1.6f);
 
         const float width = (std::min)(640.0f, screen.x - MARGIN * 2.0f);

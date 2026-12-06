@@ -35,13 +35,13 @@ namespace InventoryComponent {
         inline bool farm = false;     // la mochila se abrió en la granja: solo se ven los objetos de la granja (en el mundo principal, solo los del mundo)
 
         inline constexpr const char* FARM_SECTION = "Hogar";     // apartado de las categorías propias de la granja (madera, semillas, cultivos)
-        inline constexpr int SKILL_CHOP = 1, SKILL_WATER = 3;   // el hacha y la regadera son herramientas de la granja (tabla skill)
+        inline constexpr int SKILL_CHOP = 1, SKILL_MINE = 2, SKILL_WATER = 3;   // el hacha, el pico y la regadera son herramientas de la base (tabla skill)
 
         // ¿Este objeto es de la granja? Las categorías del apartado "Granja", el hacha y la regadera.
         inline bool isFarmItem(const GameData& data, const Item& item) {
             for (const ItemCategoryInfo& category : data.categories) if (category.id == item.categoryId && category.section == FARM_SECTION) return true;
             const Tool* tool = data.toolOf(item);
-            return tool && (tool->skillId == SKILL_CHOP || tool->skillId == SKILL_WATER);
+            return tool && (tool->skillId == SKILL_CHOP || tool->skillId == SKILL_MINE || tool->skillId == SKILL_WATER);
         }
 
         // ¿Hay algo que mostrar en esta categoría según dónde estemos? Las categorías de la granja solo en la granja; las herramientas en los dos sitios (cada uno con las suyas).

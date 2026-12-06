@@ -63,6 +63,7 @@ namespace SoftShaders {
     inline float shadowFactor(const Env& e, V3 wpos, V3 n, float ndl) {
         const float* f = e.frame;
         const float sp[4] = { f[Frm::SHADOW_PARAMS], f[Frm::SHADOW_PARAMS + 1], f[Frm::SHADOW_PARAMS + 2], f[Frm::SHADOW_PARAMS + 3] };
+        if (sp[3] > 0.5f) return 1.0f; // bajo tierra no hay sombras
         float lp[4];
         const float off = sp[1] * (1.0f + 3.0f * (1.0f - ndl)); // con luz rasante el desplazamiento por la normal crece
         mulRow(f + Frm::LIGHT_VP, wpos.x + n.x * off, wpos.y + n.y * off, wpos.z + n.z * off, 1.0f, lp);

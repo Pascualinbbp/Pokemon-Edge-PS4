@@ -170,7 +170,13 @@ class ResourceNode {
     bool depleted() const { return m_gone || (!m_plant && growing()); } // extraíble agotado: nada que hacer hasta que se regenere
     float growth() const { return m_growth; }
     // ¿Se puede trabajar ahora? (no una flor o alga que aún crece sola, ni un nodo agotado)
-    bool workable() const { return !depleted() && !(m_plant && growing() && !m_waterable) && !(m_fruitTree && !growing() && !fruitReady()); }
+    // Las flores del mundo son solo decorado: no se recogen, no dan objetos y ningún pokémon las trabaja.
+    bool decor() const {
+        if (m_plot || m_slot) return false;
+        const ResourceStyle::Shape shape = ResourceStyle::look(m_typeId).shape;
+        return shape == ResourceStyle::Shape::FLOWER || shape == ResourceStyle::Shape::TULIP || shape == ResourceStyle::Shape::SUNFLOWER;
+    }
+    bool workable() const { return !decor() && !depleted() && !(m_plant && growing() && !m_waterable) && !(m_fruitTree && !growing() && !fruitReady()); }
     // ¿Puede quien trabaja (jugador o su pokémon) hacerlo ahora? Una planta que crece solo se riega una vez por cada uno hasta que termina de crecer.
     bool canWork(bool byPlayer) const { return workable() && !(m_plant && growing() && (byPlayer ? m_wateredByPlayer : m_wateredByCompanion)); }
     int hits() const { return m_hits; } // golpes ya dados al extraerlo (0 = sin empezar)
@@ -190,7 +196,7 @@ class ResourceNode {
     // 'speed': velocidad de quien trabaja (herramienta o pokémon); mayor = menos espera hasta el siguiente paso.
     // Devuelve true si cuenta (no está agotado ni en enfriamiento).
     bool work(bool byPlayer, float speed = 1.0f) {
-        if (depleted() || m_cooldown > 0.0f) return false;
+        if (decor() || depleted() || m_cooldown > 0.0f) return false;
         if (m_fruitTree && !growing()) return false; // el frutal crecido no se tala: se le recoge la fruta (takeFruit)
         if (m_plant && growing() && !m_waterable) return false; // las flores y algas crecen solas: no se riegan
         if (m_plant && growing()) { // regar: una vez por jugador y una por pokémon hasta que crezca (si no, las cosechas serían infinitas)

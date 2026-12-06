@@ -188,6 +188,8 @@ void MainWindow::run() {
                 g_backState = GameState::PLAYING;
                 redrawFrames = 2;
                 justPaused = true;
+            } else if (engine.takeStarterSave()) {
+                SessionManager::saveCurrent(); // se acaba de elegir el inicial en la máquina
             } else if (engine.takeStarterRequest()) {
                 g_state = GameState::STARTER; // el Profesor Oak ofrece los iniciales
                 StarterComponent::detail::reset();
@@ -348,11 +350,7 @@ void MainWindow::run() {
                 PokemonComponent::render(g_state, g_backState, engine.data(), engine.storage(), engine.inventory(), engine.progress(), InputHandler::activeDevice(), true);
                 break;
             case GameState::STARTER:
-                if (const int starter = StarterComponent::render(engine); starter >= 0) {
-                    engine.chooseStarter(starter);
-                    g_state = GameState::PLAYING;
-                    SessionManager::saveCurrent();
-                }
+                if (StarterComponent::render(engine)) g_state = GameState::PLAYING; // Oak solo habla: el inicial se elige después, en la máquina
                 break;
         }
         ImGui::End();

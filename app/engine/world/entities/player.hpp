@@ -476,7 +476,7 @@ class Player {
         float level = 0.0f;
         const Physics::World::Geyser* geyser = world.geyserAt(body.position.x, body.position.z, level);
         if (!geyser) return;
-        const float top = world.groundHeight(geyser->x, geyser->z) + geyser->height * level;
+        const float top = (std::max)(world.waterLevel(geyser->x, geyser->z), world.groundHeight(geyser->x, geyser->z)) + geyser->height * level;
         if (body.position.y >= top) return;
         body.onGround = false;
         body.velocity.y = (std::min)(body.velocity.y + GEYSER_LIFT * dt, std::sqrt(2.0f * Physics::World::GRAVITY * (std::max)(top - body.position.y, 0.5f)));

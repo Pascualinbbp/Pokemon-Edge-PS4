@@ -52,6 +52,7 @@ class GameEngine {
         if (!scene.habitats.playable(x, z)) x = z = 0.0f; // partidas de antes del mundo nuevo: el inicio
         scene.player.body.position = { x, (std::max)(save.playerPosition[1], scene.world.surfaceHeight(x, z)) + 0.5f, z };
         scene.dayCycle.setTime(save.worldTime);
+        scene.starterChosen = save.starterChosen;
         scene.exploration.restore(save.explored);
         scene.inventory.restore(save.items, save.selectedBall, save.money);
         scene.storage.restore(save.team, save.pc, save.autoReleaseRank, save.activeIndex);
@@ -71,6 +72,7 @@ class GameEngine {
         SaveData save;
         save.playerPosition = { p.x, p.y, p.z };
         save.worldTime = m_scene.dayCycle.time();
+        save.starterChosen = m_scene.starterChosen;
         save.worldSeed = m_scene.habitats.seed();
         save.explored = m_scene.exploration.store();
         m_scene.inventory.store(save.items, save.selectedBall, save.money);
@@ -125,7 +127,10 @@ class GameEngine {
     const PlayerProgress& progress() const { return m_scene.progress; }
     PlayerProgress& progress() { return m_scene.progress; }
 
+    bool m_starterSave = false;
     bool needsStarter() const { return m_scene.needsStarter(); }
+    // La interfaz lo consulta cada fotograma: true una vez cuando se acaba de elegir el inicial en la máquina (hay que guardar).
+    bool takeStarterSave() { const bool v = m_starterSave; m_starterSave = false; return v; }
     void chooseStarter(int speciesId) { m_scene.chooseStarter(speciesId); }
     Scene::StarterOffer starterOffer() const { return m_scene.starterOffer(); }
     void starterContinue() { m_scene.starterContinue(); }
@@ -133,6 +138,7 @@ class GameEngine {
 
     // true una sola vez cuando el jugador acaba de hablar con el Profesor Oak sin tener pokémon.
     bool takeStarterRequest() {
+        if (m_scene.starterSaveRequested) { m_starterSave = true; m_scene.starterSaveRequested = false; }
         const bool requested = m_scene.starterRequested;
         m_scene.starterRequested = false;
         return requested;

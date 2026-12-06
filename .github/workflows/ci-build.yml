@@ -9,6 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: openorbisofficial/toolchain:latest
+      options: --user root
     steps:
       - name: 📥 Checkout Código
         uses: actions/checkout@v4

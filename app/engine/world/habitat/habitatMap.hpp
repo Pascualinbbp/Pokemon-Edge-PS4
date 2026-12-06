@@ -1306,8 +1306,9 @@ class HabitatMap {
     static constexpr float LAVA_SPEED = 0.55f; // m/s de la lava que baja por la ladera (el agua corre bastante más rápido)
     static constexpr int LAVA_MIN_STEPS = 30;  // pasos del río de lava más corto
 
-    // Géiseres: parcelas dentro de las zonas del hábitat anfitrión (besideId) con varias charcas hirvientes de distinto tamaño y forma irregular, cada
-    // una con su chorro intermitente, y alrededor las aguas termales (hábitat HOT_SPRING con ese mismo anfitrión).
+    // Géiseres: cada parcela es un gran lago hirviente de contorno circular irregular y profundo (una sola medida a lo ancho y a lo largo) con su chorro vertical
+    // intermitente: el agua que sube cae de nuevo en el lago. Las aguas termales (hábitat HOT_SPRING con el mismo anfitrión) son otro hábitat distinto, colindante:
+    // sus charcas se apoyan en la orilla del lago, sin mezclarse con él.
     void placeGeysers(const GameData& data) {
         for (int h = 0; h < m_habitats; ++h) {
             const Habitat& habitat = data.habitats[h];
@@ -1317,70 +1318,59 @@ class HabitatMap {
             std::vector<const Zone*> hosts;
             for (const Zone& zone : m_zones) if (data.habitats[zone.habitat].id == habitat.besideId || (habitat.besideId < 0 && !zone.feature)) hosts.push_back(&zone);
             if (hosts.empty()) continue;
+            const float hotReach = spring >= 0 ? data.habitats[spring].maxRadius * GEYSER_ZONE_WOBBLE * 2.0f + 4.0f : 0.0f; // sitio que ocupa el anillo de aguas termales
             const int count = betweenInt(habitat.minZones, habitat.maxZones);
             for (int i = 0; i < count; ++i) {
-                const float radius = between(habitat.minRadius, habitat.maxRadius);
+                const float pool = between(GEYSER_MIN_BASIN, GEYSER_MAX_BASIN), lake = pool * GEYSER_ZONE_WOBBLE, area = lake + hotReach;
                 for (int attempt = 0; attempt < 200; ++attempt) {
                     const Zone& host = *hosts[std::uniform_int_distribution<size_t>(0, hosts.size() - 1)(*m_random)];
                     const float a = between(0.0f, 6.2831853f);
                     const float r = host.peak > 0.0f ? between(0.9f, 1.4f) * host.radius : std::sqrt(between(0.0f, 1.0f)) * host.radius * 0.75f; // junto a un volcán: en la llanura que lo rodea
                     const float x = host.x + std::cos(a) * r, z = host.z + std::sin(a) * r;
                     if (coastSigned(x, z) < 25.0f || x * x + z * z < PLATEAU_FADE * PLATEAU_FADE) continue;
-                    if (!dryAround(x, z, radius * GEYSER_PAD) || m_ground.slope(x, z) > 0.45f) continue;
+                    if (!dryAround(x, z, area * GEYSER_PAD) || m_ground.slope(x, z) > 0.45f) continue;
                     bool apart = true;
                     for (const Overlay& other : m_overlays) {
-                        const float dx = x - other.zone.x, dz = z - other.zone.z, need = radius + other.zone.radius + 14.0f;
+                        const float dx = x - other.zone.x, dz = z - other.zone.z, need = area + other.zone.radius + 14.0f;
                         if (dx * dx + dz * dz < need * need) apart = false;
                     }
                     if (!apart) continue;
-                    const float h0 = averageHeight(x, z, radius);
-                    if (coastSigned(x, z) < radius * GEYSER_PAD * 1.8f) continue;
-                    flatten(x, z, radius * GEYSER_PAD, h0);
+                    const float h0 = averageHeight(x, z, area);
+                    if (coastSigned(x, z) < area * GEYSER_PAD * 1.8f) continue;
+                    flatten(x, z, area * GEYSER_PAD, h0);
                     Zone zone;
-                    zone.habitat = h; zone.x = x; zone.z = z; zone.radius = radius; zone.altitude = h0;
+                    zone.habitat = h; zone.x = x; zone.z = z; zone.radius = lake; zone.altitude = h0;
                     for (float& phase : zone.lobe) phase = between(0.0f, 6.2831853f);
                     addOverlay(zone, HabitatPlacement::GEYSER);
-                    struct Spot { float x, z, r; };
-                    std::vector<Spot> spots;
-                    const auto free = [&](float px, float pz, float pr) {
-                        for (const Spot& s : spots) { const float d = std::sqrt((px - s.x) * (px - s.x) + (pz - s.z) * (pz - s.z)); if (d < pr + s.r + 1.5f) return false; }
-                        return true;
-                    };
-                    const int basins = betweenInt(GEYSER_MIN_BASINS, GEYSER_MAX_BASINS);
-                    for (int b = 0; b < basins; ++b) {
-                        for (int t = 0; t < 30; ++t) {
-                            const float ba = between(0.0f, 6.2831853f), br = std::sqrt(between(0.0f, 1.0f)) * radius * 0.55f, pr = between(GEYSER_MIN_BASIN, GEYSER_MAX_BASIN);
-                            const float bx = x + std::cos(ba) * br, bz = z + std::sin(ba) * br;
-                            if (!free(bx, bz, pr)) continue;
-                            spots.push_back({ bx, bz, pr });
-                            carveBasin(bx, bz, pr, 0.8f, h0 - 0.2f, HOT, h0, 0.4f, 0.28f); // agua caliente y poco profunda
-                            m_springs.push_back({ bx, bz, pr * 1.5f });
-                            Physics::World::Geyser geyser;
-                            const float size = (pr - GEYSER_MIN_BASIN) / (GEYSER_MAX_BASIN - GEYSER_MIN_BASIN); // las charcas grandes lanzan chorros más altos
-                            geyser.x = bx; geyser.z = bz; geyser.radius = (std::max)(1.2f, pr * 0.55f);
-                            geyser.height = between(habitat.minAltitude, habitat.maxAltitude) * (0.55f + 0.45f * size);
-                            geyser.period = between(habitat.minWeatherWait, habitat.maxWeatherWait); // segundos entre erupciones
-                            geyser.phase = between(0.0f, geyser.period);
-                            geyser.burst = between(3.5f, 6.0f);
-                            m_geysers.push_back(geyser);
-                            break;
-                        }
-                    }
-                    if (spring >= 0) {
+                    carveBasin(x, z, pool, GEYSER_DEPTH, h0 - 0.25f, HOT, h0, 0.2f, 0.05f); // lago profundo de agua hirviente
+                    m_springs.push_back({ x, z, lake });
+                    Physics::World::Geyser geyser;
+                    const float size = (pool - GEYSER_MIN_BASIN) / (GEYSER_MAX_BASIN - GEYSER_MIN_BASIN); // los lagos grandes lanzan chorros más altos
+                    geyser.x = x; geyser.z = z; geyser.radius = (std::max)(2.0f, pool * 0.22f); // el chorro sale del centro del lago
+                    geyser.height = between(habitat.minAltitude, habitat.maxAltitude) * (0.55f + 0.45f * size);
+                    geyser.period = between(habitat.minWeatherWait, habitat.maxWeatherWait); // segundos entre erupciones
+                    geyser.phase = between(0.0f, geyser.period);
+                    geyser.burst = between(3.5f, 6.0f);
+                    m_geysers.push_back(geyser);
+                    if (spring >= 0) { // aguas termales colindantes: tangentes a la zona del lago, sin entrar en ella
                         const Habitat& hot = data.habitats[spring];
                         const int pools = betweenInt(hot.minZones, hot.maxZones);
+                        struct Spot { float x, z, r; };
+                        std::vector<Spot> spots;
                         for (int p = 0; p < pools; ++p) {
                             for (int t = 0; t < 40; ++t) {
-                                const float pa = between(0.0f, 6.2831853f), pd = between(0.55f, 0.95f) * radius, pr = between(hot.minRadius, hot.maxRadius);
+                                const float pr = between(hot.minRadius, hot.maxRadius), pa = between(0.0f, 6.2831853f), pd = lake + pr * GEYSER_ZONE_WOBBLE + 1.0f;
                                 const float px = x + std::cos(pa) * pd, pz = z + std::sin(pa) * pd;
-                                if (!free(px, pz, pr)) continue;
+                                bool free = true;
+                                for (const Spot& s : spots) { const float d = std::sqrt((px - s.x) * (px - s.x) + (pz - s.z) * (pz - s.z)); if (d < pr * GEYSER_ZONE_WOBBLE + s.r * GEYSER_ZONE_WOBBLE + 0.5f) free = false; }
+                                if (!free) continue;
                                 spots.push_back({ px, pz, pr });
                                 carveBasin(px, pz, pr, 0.8f, h0 - 0.2f, HOT, h0, 0.34f, 0.24f);
                                 m_springs.push_back({ px, pz, pr * 1.5f });
-                                Zone pool;
-                                pool.habitat = spring; pool.x = px; pool.z = pz; pool.radius = pr * 1.8f; pool.altitude = h0;
-                                for (float& phase : pool.lobe) phase = between(0.0f, 6.2831853f);
-                                addOverlay(pool, HabitatPlacement::HOT_SPRING);
+                                Zone hotZone;
+                                hotZone.habitat = spring; hotZone.x = px; hotZone.z = pz; hotZone.radius = pr * GEYSER_ZONE_WOBBLE; hotZone.altitude = h0;
+                                for (float& phase : hotZone.lobe) phase = between(0.0f, 6.2831853f);
+                                addOverlay(hotZone, HabitatPlacement::HOT_SPRING);
                                 break;
                             }
                         }
@@ -1390,8 +1380,9 @@ class HabitatMap {
             }
         }
     }
-    static constexpr int GEYSER_MIN_BASINS = 3, GEYSER_MAX_BASINS = 6; // charcas con géiser por parcela
-    static constexpr float GEYSER_MIN_BASIN = 1.8f, GEYSER_MAX_BASIN = 4.4f; // radio de cada una (m)
+    static constexpr float GEYSER_MIN_BASIN = 8.0f, GEYSER_MAX_BASIN = 13.0f; // radio del lago de cada géiser (m)
+    static constexpr float GEYSER_DEPTH = 4.0f;       // profundidad del lago
+    static constexpr float GEYSER_ZONE_WOBBLE = 1.2f; // la zona del hábitat cubre la orilla irregular
 
     // Lleva el terreno de un disco a la altura 'target' (con un talud suave hacia fuera).
     void flatten(float cx, float cz, float radius, float target) {

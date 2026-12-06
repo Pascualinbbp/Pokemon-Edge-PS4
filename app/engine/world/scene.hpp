@@ -130,6 +130,7 @@ struct Scene {
     Portal farmGate{ { Crops::Farm::X, Physics::World::START_HEIGHT, Crops::Farm::Z }, 0.0f };               // portal de la granja: vuelve al inicio
     Professor oak;            // Profesor Oak (fijo junto al inicio)
     StarterMachine starterMachine; // pokéballs de los iniciales y los entrenadores que se las van llevando
+    bool starterSaveRequested = false; // se acaba de elegir el inicial en la máquina: la interfaz guarda la partida
     bool starterRequested = false; // el jugador ha hablado con Oak sin tener pokémon: la interfaz abre la elección del inicial
     bool seedRequested = false;     // junto a una parcela con varias semillas: la interfaz abre la pantalla de elección
     bool researchRequested = false; // el jugador ha usado la máquina: la interfaz abre su pantalla
@@ -277,7 +278,8 @@ struct Scene {
         throwCooldown = (std::max)(0.0f, throwCooldown - dt);
         noticeTime = (std::max)(0.0f, noticeTime - dt);
         updateFarmWork(dt);
-        starterMachine.observe(world, player.body.position.x, player.body.position.z, camera.yaw());
+        starterMachine.walkable = [this](float x, float z) { return habitats.playable(x, z); }; // (la escena puede moverse de sitio: no se guarda su dirección)
+        starterMachine.observe(world, player.body.position.x, player.body.position.z);
         if (!needsStarter()) starterMachine.close(); else starterMachine.update(dt);
         if (m_aiming && input.throwBall && !wheel && !aimingAtTrainerPokemon()) m_throwQueued = THROW_BUFFER; // el clic se recuerda unos instantes: lanzar no depende de si caminamos, corremos o nadamos
         m_throwQueued = (std::max)(0.0f, m_throwQueued - dt);
@@ -297,7 +299,7 @@ struct Scene {
         m_flowerTimer += dt;
         if (m_flowerTimer >= FLOWER_CHECK_SECONDS) {
             m_flowerTimer = 0.0f;
-            if (!player.body.underground && !farm) ResourceSpawn::regrowFlower(nodes, *m_data, habitats, world, player.body.position.x, player.body.position.z, m_flowerWeights);
+            // las flores son decorado: ya no brotan otras al recogerlas (no se recogen)
         }
         const bool atHome = inFarm();
         for (ResourceNode& node : nodes) {
@@ -345,7 +347,9 @@ struct Scene {
     std::vector<Strike> strikes;
 
     // Al empezar una partida nueva el jugador elige su pokémon inicial: aún no tiene ninguno.
-    bool needsStarter() const { return storage.empty(); }
+    // El inicial se elige una sola vez, aunque antes se capture algún pokémon salvaje: la máquina sigue ahí hasta que se elige.
+    bool starterChosen = false;
+    bool needsStarter() const { return !starterChosen; }
 
     // Crea el pokémon inicial: nivel inicial, analizado, con su pokéball exclusiva y sus 3 mejores estadísticas (las suyas, no
     // las de su evolución) con el EV máximo al máximo; al evolucionar el S+ se adapta a la nueva forma.
@@ -353,7 +357,7 @@ struct Scene {
         const PokemonSpecies* species = m_data->speciesById(speciesId);
         const PokeballType* ball = m_data->starterBall();
         if (!species || !needsStarter()) return;
-        if (starterMachine.open && !starterMachine.offers(speciesId)) return; // solo se elige entre las pokéballs que quedan en la máquina
+        if (starterMachine.open && !starterMachine.offers(speciesId)) return; // solo se elige entre las pokéballs que quedan en la máquina (y tras hablar con Oak)
 
         OwnedPokemon owned;
         owned.speciesId = species->id;
@@ -365,6 +369,7 @@ struct Scene {
         owned.nature = m_data->randomNatureId();
         bool sentToPc = false;
         storage.add(owned, sentToPc);
+        starterChosen = true;
         starterMachine.choose(speciesId);
     }
 
@@ -394,6 +399,8 @@ struct Scene {
         const float minEye = inWater ? -1.0e9f : world.surfaceHeight(eye.x, eye.z, feet) + 0.35f;
         m_viewPull = pull;
         m_viewEyeY = eye.y;
+        m_viewEye = { eye.x, (std::min)((std::max)(eye.y, minEye), ceiling), eye.z }; // dónde está de verdad la cámara (tras el acercamiento y sin hundirse en el suelo)
+        m_viewEyeValid = true;
         return camera.viewMatrix(player.body.position, minEye, ceiling, pull); // la cámara no se hunde en el terreno (bajo el agua sí se sumerge)
     }
 
@@ -511,6 +518,10 @@ struct Scene {
         } else if (ia.kind == Interaction::TRAINER) {
             s.interactVerb = trainers[ia.index].style == Trainer::Style::SHOP ? SHOP_VERB : FIGHT_VERB;
             s.interactTarget = &trainers[ia.index].name;
+        } else if (ia.kind == Interaction::STARTER) {
+            const PokemonSpecies* choice = starterMachine.talked && ia.index >= 0 ? m_data->speciesById(ia.index) : nullptr;
+            s.interactVerb = choice ? CHOOSE_VERB : EXAMINE_VERB;
+            s.interactTarget = choice ? &choice->name : &STARTER_MACHINE_NAME;
         } else if (ia.kind == Interaction::MACHINE) {
             s.interactVerb = USE_VERB;
             s.interactTarget = &MACHINE_NAME;
@@ -674,6 +685,10 @@ struct Scene {
             case Interaction::GROUND:  return above(groundItems.entities[ia.index].body, 0.9f);
             case Interaction::FRUIT:   return above(fruits[ia.index].body, 0.7f);
             case Interaction::MACHINE: return above(machine.body, ResearchMachine::HEIGHT + 0.5f);
+            case Interaction::STARTER: {
+                if (ia.index >= 0) { DirectX::XMFLOAT3 at = starterMachine.ballPosition(ia.index); at.y += 0.5f; return at; }
+                return { StarterMachine::POSITION.x, StarterMachine::POSITION.y + StarterMachine::DECK_HEIGHT + 1.4f, StarterMachine::POSITION.z };
+            }
             case Interaction::PORTAL:  return above(inFarm() ? farmGate.body : gate.body, Portal::HEIGHT + 0.5f);
             case Interaction::STATION: return { stationPos().x, stationPos().y + 1.9f, stationPos().z };
             case Interaction::WORKTABLE: { const Base::Station& st = home.stations[static_cast<size_t>(ia.index)]; return { st.position.x, st.position.y + 1.2f, st.position.z }; }
@@ -806,18 +821,25 @@ struct Scene {
         const FarmWork::Worker& w = crew[self];
         (void)w;
         const auto taken = [&](int i) { for (size_t k = 0; k < crew.size(); ++k) if (k != self && crew[k].plot == i) return true; return false; };
+        const auto nearer = [&](int best, int i) { // la parcela más cercana al trabajador
+            if (best < 0) return i;
+            const auto dist = [&](int k) { const float dx = site(k).position.x - w.x, dz = site(k).position.z - w.z; return dx * dx + dz * dz; };
+            return dist(i) < dist(best) ? i : best;
+        };
         const auto growing = [&](int i) { return siteUsable(i) && !site(i).ore && !nodes[static_cast<size_t>(site(i).node)].gone() && nodes[static_cast<size_t>(site(i).node)].growing(); };
-        if (role == FarmWork::Role::WATER) { // riega las plantas que aún crecen, rotando
-            for (int k = 1; k <= count; ++k) {
-                const int i = (w.last + k + count) % count;
-                if (growing(i) && !taken(i)) return i;
-            }
-            for (int i = 0; i < count; ++i) if (growing(i)) return i;
+        int best = -1;
+        if (role == FarmWork::Role::WATER) { // riega las plantas que aún crecen: la más cercana libre (si todas están cogidas, la más cercana)
+            for (int i = 0; i < count; ++i) if (growing(i) && !taken(i)) best = nearer(best, i);
+            if (best < 0) for (int i = 0; i < count; ++i) if (growing(i)) best = nearer(best, i);
+            return best;
         } else if (role == FarmWork::Role::CHOP || role == FarmWork::Role::MINE) {
-            for (int i = 0; i < count; ++i) if (!taken(i) && (role == FarmWork::Role::CHOP ? plotChoppable(site(i)) : plotMinable(site(i)))) return i;
+            for (int i = 0; i < count; ++i) if (!taken(i) && (role == FarmWork::Role::CHOP ? plotChoppable(site(i)) : plotMinable(site(i)))) best = nearer(best, i);
+            return best;
         } else if (role == FarmWork::Role::GATHER) { // primero lo que está listo; si no, sembrar lo designado
-            for (int i = 0; i < count; ++i) if (!taken(i) && plotRipe(site(i))) return i;
-            for (int i = 0; i < count; ++i) if (!taken(i) && plotPlantable(site(i))) return i;
+            for (int i = 0; i < count; ++i) if (!taken(i) && plotRipe(site(i))) best = nearer(best, i);
+            if (best >= 0) return best;
+            for (int i = 0; i < count; ++i) if (!taken(i) && plotPlantable(site(i))) best = nearer(best, i);
+            return best;
         }
         return -1;
     }
@@ -899,6 +921,38 @@ struct Scene {
     }
     long long inventoryTotal() const { long long total = inventory.money(); for (const Item& item : m_data->items) total += static_cast<long long>(item.id + 1) * inventory.count(item.id); return total; }
 
+    // Colisión de un trabajador: las mesas construidas (salvo aquella en la que trabaja), los demás trabajadores y el jugador lo empujan fuera.
+    void collideWorker(std::vector<FarmWork::Worker>& crew, size_t self, int ownStation) {
+        FarmWork::Worker& w = crew[self];
+        constexpr float R = 0.45f;
+        for (size_t k = 0; k < home.stations.size(); ++k) {
+            const Base::Station& st = home.stations[k];
+            if (!st.built || static_cast<int>(k) == ownStation) continue;
+            const StationType* t = m_data->station(st.typeId);
+            if (!t) continue;
+            const DirectX::XMFLOAT2 h = footprintHalf(*t, st.yaw);
+            const float nx = (std::clamp)(w.x, st.position.x - h.x, st.position.x + h.x), nz = (std::clamp)(w.z, st.position.z - h.y, st.position.z + h.y);
+            float dx = w.x - nx, dz = w.z - nz;
+            const float d2 = dx * dx + dz * dz;
+            if (d2 >= R * R) continue;
+            if (d2 < 1e-6f) { // dentro de la mesa: sale por el lado más cercano
+                const float ex = h.x - std::fabs(w.x - st.position.x), ez = h.y - std::fabs(w.z - st.position.z);
+                if (ex < ez) w.x = st.position.x + (w.x >= st.position.x ? 1.0f : -1.0f) * (h.x + R);
+                else w.z = st.position.z + (w.z >= st.position.z ? 1.0f : -1.0f) * (h.y + R);
+            } else { const float d = std::sqrt(d2); w.x = nx + dx / d * R; w.z = nz + dz / d * R; }
+        }
+        const auto separate = [&](float ox, float oz, float minDist) {
+            float dx = w.x - ox, dz = w.z - oz;
+            const float d = std::sqrt(dx * dx + dz * dz);
+            if (d >= minDist) return;
+            if (d < 1e-4f) { dx = 1.0f; dz = 0.0f; } else { dx /= d; dz /= d; }
+            w.x = ox + dx * minDist;
+            w.z = oz + dz * minDist;
+        };
+        for (size_t k = 0; k < crew.size(); ++k) if (k != self && crew[k].placed) separate(crew[k].x, crew[k].z, R * 2.0f);
+        separate(player.body.position.x, player.body.position.z, 0.8f);
+    }
+
     // Un paso del trabajo de los pokémon del hogar. 'visual': caminan hasta el sitio (en la simulación de la ausencia llegan al instante).
     void stepCrew(float dt, bool visual) {
         const std::vector<OwnedPokemon>& team = storage.farm();
@@ -935,11 +989,12 @@ struct Scene {
                 tz = plot.position.z + dz / d * stand;
             } else w.plot = -1;
             const float dx = tx - w.x, dz = tz - w.z, d = std::sqrt(dx * dx + dz * dz);
-            if (visual && d > 0.15f) {
+            if (visual && d > 0.45f) {
                 const float step = (std::min)(d, FarmWork::WALK_SPEED * dt);
                 w.x += dx / d * step;
                 w.z += dz / d * step;
                 w.yaw = std::atan2(dx, dz);
+                collideWorker(crew, i, shift && w.plot >= 0 ? site(w.plot).station : -1);
                 continue;
             }
             if (!visual) { w.x = tx; w.z = tz; }
@@ -1129,9 +1184,29 @@ struct Scene {
         return (nx - cx) * (nx - cx) + (nz - cz) * (nz - cz) < r * r;
     }
     // Zona construible: un único rectángulo de casillas completas en el centro de la isla (el modo construcción dibuja una sola cuadrícula sobre ella).
+    // Radio medio del mayor cuadrado centrado en la isla que cabe entero dentro de su contorno (irregular) con un margen al borde: la cuadrícula queda toda dentro de la isla.
+    float zoneMargin() const {
+        static float cached = -1.0f;
+        if (cached >= 0.0f) return cached;
+        constexpr float EDGE_GAP = 3.0f;
+        for (float m = Crops::Farm::HALF; m > 1.0f; m -= 0.25f) {
+            bool inside = true;
+            for (int k = 0; k <= 96 && inside; ++k) { // perímetro del cuadrado
+                const float t = -m + 2.0f * m * static_cast<float>(k) / 96.0f;
+                const float pts[4][2] = { { t, -m }, { t, m }, { -m, t }, { m, t } };
+                for (const auto& pt : pts) {
+                    const float r = std::hypot(pt[0], pt[1]), limit = Physics::World::Flat::edgeAt(Crops::Farm::HALF, std::atan2(pt[1], pt[0])) - EDGE_GAP;
+                    if (r > limit) { inside = false; break; }
+                }
+            }
+            if (inside) { cached = m; return m; }
+        }
+        cached = 4.0f;
+        return cached;
+    }
     struct BuildZone { float minX, maxX, minZ, maxZ; int cellsX, cellsZ; };
     BuildZone buildZone() const {
-        const float cell = gridCell(), margin = Crops::Farm::HALF - 2.0f;
+        const float cell = gridCell(), margin = zoneMargin();
         const int i0 = static_cast<int>(std::ceil((Crops::Farm::X - margin - gridOriginX()) / cell - 0.001f)), i1 = static_cast<int>(std::floor((Crops::Farm::X + margin - gridOriginX()) / cell + 0.001f));
         const int j0 = static_cast<int>(std::ceil((Crops::Farm::Z - margin - gridOriginZ()) / cell - 0.001f)), j1 = static_cast<int>(std::floor((Crops::Farm::Z + margin - gridOriginZ()) / cell + 0.001f));
         return { gridOriginX() + i0 * cell, gridOriginX() + i1 * cell, gridOriginZ() + j0 * cell, gridOriginZ() + j1 * cell, i1 - i0, j1 - j0 };
@@ -1687,14 +1762,16 @@ struct Scene {
         if (m_taskNode >= 0) {
             ResourceNode& task = nodes[static_cast<size_t>(m_taskNode)];
             const ResourceNodeType& type = m_data->nodes[task.typeIndex()];
-            if (species && mode == CompanionRules::Mode::COLLECT && task.workable() && !task.plant() && task.hits() > 0 && inRange(task.body.position)) {
+            if (species && inFarm() && mode == CompanionRules::Mode::COLLECT && task.workable() && !task.plant() && task.hits() > 0 && inRange(task.body.position)) {
                 nodeTarget = &task;
                 best = distance2(task.body.position);
                 level = (std::max)(1, species->levelIn(type.skillId));
             } else m_taskNode = -1;
         }
         if (!nodeTarget && species && mode == CompanionRules::Mode::COLLECT && m_collecting) {
+            // Las habilidades solo se usan en la base: en el mundo recolecta lo que puede coger (objetos del suelo y frutos caídos).
             for (ResourceNode& node : nodes) {
+                if (!inFarm()) break;
                 if (!node.canWork(false) || !treeWorkable(node, false) || !inRange(node.body.position)) continue;
                 const ResourceNodeType& type = m_data->nodes[node.typeIndex()];
                 const int skillLevel = species->levelIn(skillFor(node, type));
@@ -2044,6 +2121,19 @@ struct Scene {
         if (const int i = nearestIn(chests.entities, [](const Chest& c) { return c.closed(); }, best); i >= 0) m_interaction = { Interaction::CHEST, i };
         if (const int i = nearestIn(groundItems.entities, [](const GroundItem& g) { return g.available(); }, best); i >= 0) m_interaction = { Interaction::GROUND, i };
         if (const int i = nearestIn(fruits, [](const Fruit& f) { return f.available(); }, best); i >= 0) m_interaction = { Interaction::FRUIT, i };
+        if (needsStarter() && starterMachine.open) { // máquina de iniciales: la pokéball más cercana (se elige acercándose a ella) o la máquina en general
+            const float px = player.body.position.x, pz = player.body.position.z;
+            int bestBall = -1;
+            float bestBallD2 = STARTER_REACH * STARTER_REACH;
+            for (const int id : starterMachine.shown()) {
+                const DirectX::XMFLOAT3 at = starterMachine.ballPosition(id);
+                const float d2 = (at.x - px) * (at.x - px) + (at.z - pz) * (at.z - pz);
+                if (d2 < bestBallD2) { bestBallD2 = d2; bestBall = id; }
+            }
+            const float cx = StarterMachine::POSITION.x - px, cz = StarterMachine::POSITION.z - pz, near = starterMachine.deckRadius() + 1.3f;
+            if (bestBall >= 0 && bestBallD2 < best) { best = bestBallD2; m_interaction = { Interaction::STARTER, bestBall }; }
+            else if (cx * cx + cz * cz <= near * near && cx * cx + cz * cz < best) { best = cx * cx + cz * cz; m_interaction = { Interaction::STARTER, -1 }; }
+        }
         const float mx = machine.body.position.x - player.body.position.x, mz = machine.body.position.z - player.body.position.z;
         if (const float d2 = mx * mx + mz * mz; d2 <= machine.reach() * machine.reach() && d2 < best) {
             best = d2;
@@ -2076,7 +2166,8 @@ struct Scene {
             const float tx = trainers[i].body.position.x - player.body.position.x, tz = trainers[i].body.position.z - player.body.position.z, d2 = tx * tx + tz * tz;
             if (d2 <= trainers[i].reach() * trainers[i].reach() && d2 < best) { best = d2; m_interaction = { Interaction::TRAINER, i }; }
         }
-        if (const int i = nearestIn(nodes, [this](const ResourceNode& n) { return n.canWork(true) && treeWorkable(n, true); }, best); i >= 0) {
+        // Fuera de la base no se usa ninguna herramienta (hacha, pico, regadera): solo se recoge a mano lo que ya está crecido.
+        if (const int i = nearestIn(nodes, [this](const ResourceNode& n) { return n.canWork(true) && treeWorkable(n, true) && (inFarm() || !usesSkill(n)); }, best); i >= 0) {
             const ResourceNode& node = nodes[i];
             if (playerCanWork(node)) m_interaction = { Interaction::NODE, i };
             else {
@@ -2206,6 +2297,10 @@ struct Scene {
         } else if (m_interaction.kind == Interaction::FRUIT) {
             player.act(PlayerAction::PICK);
             collectFruit(fruits[m_interaction.index]);
+        } else if (m_interaction.kind == Interaction::STARTER) {
+            if (!starterMachine.talked) showNotice(Notice::REWARD, std::string(Professor::NAME) + ": Antes de elegir, ¡habla conmigo!");
+            else if (m_interaction.index >= 0 && starterMachine.offers(m_interaction.index)) { chooseStarter(m_interaction.index); starterSaveRequested = true; }
+            else showNotice(Notice::REWARD, "Acércate a una de las pokéballs para elegirla");
         } else if (m_interaction.kind == Interaction::MACHINE) researchRequested = true;
         else if (m_interaction.kind == Interaction::STATION) { baseFocus = -1; baseRequested = true; }
         else if (m_interaction.kind == Interaction::WORKTABLE) { baseFocus = m_interaction.index; baseRequested = true; }
@@ -2643,12 +2738,16 @@ struct Scene {
         return best;
     }
 
+    // Origen del rayo de apuntado: la cámara tal como se ve (con la pared o el suelo que la acercan), no la teórica: si no, apuntando desde un punto más bajo que el
+    // objetivo el rayo nacía bajo el relieve, "chocaba" al instante y la pokéball salía hacia atrás.
+    DirectX::XMFLOAT3 aimEye() const { return m_viewEyeValid && !camera.free() ? m_viewEye : camera.eye(player.body.position); }
+
     // Pokémon al que apunta ahora la cruceta (para mostrar su porcentaje).
     void updateAimInfo() {
         m_aimTarget = nullptr;
         if (!m_aiming) return;
         float distance;
-        m_aimTarget = nearestHit(camera.eye(player.body.position), camera.forward(), distance, true);
+        m_aimTarget = nearestHit(aimEye(), camera.forward(), distance, true);
     }
 
     // Se apunta al pokémon de otro entrenador: no se puede capturar, así que tampoco se lanza la pokéball contra él.
@@ -2700,7 +2799,7 @@ struct Scene {
     void throwBall() {
         m_throwDelay = -1.0f;
         if (!inventory.canThrow()) return;
-        const DirectX::XMFLOAT3 eye = camera.eye(player.body.position);
+        const DirectX::XMFLOAT3 eye = aimEye();
         const DirectX::XMFLOAT3 dir = camera.forward();
 
         // Punto apuntado: primer impacto del rayo de la cámara con el relieve, el agua o un pokémon.
@@ -2735,10 +2834,15 @@ struct Scene {
     // se lanza en línea recta según la cámara.
     static DirectX::XMFLOAT3 launchVelocity(const DirectX::XMFLOAT3& from, const DirectX::XMFLOAT3& aim,
                                             const DirectX::XMFLOAT3& cameraDir) {
-        const float dx = aim.x - from.x;
-        const float dz = aim.z - from.z;
+        // La parábola va en el plano vertical de la cámara: el avance se mide a lo largo de su dirección horizontal. Si el punto apuntado queda más bajo que la mano
+        // y pegado al jugador (o por detrás de la mano), el vector mano→punto apuntaría hacia atrás; entonces se lanza recto según la cámara.
         const float dy = aim.y - from.y;
-        const float d = std::sqrt(dx * dx + dz * dz);
+        const float horizontal = std::sqrt(cameraDir.x * cameraDir.x + cameraDir.z * cameraDir.z);
+        if (horizontal < 0.05f) return { cameraDir.x * THROW_SPEED, cameraDir.y * THROW_SPEED, cameraDir.z * THROW_SPEED };
+        const float hx = cameraDir.x / horizontal, hz = cameraDir.z / horizontal;
+        float dirX = hx, dirZ = hz, d = (aim.x - from.x) * hx + (aim.z - from.z) * hz;
+        const float toX = aim.x - from.x, toZ = aim.z - from.z, toLen = std::sqrt(toX * toX + toZ * toZ);
+        if (toLen >= 1.0f && d / toLen > 0.7f) { dirX = toX / toLen; dirZ = toZ / toLen; d = toLen; } // el punto está delante: se apunta desde la mano (corrige el desvío del hombro)
         if (d < 0.5f) return { cameraDir.x * THROW_SPEED, cameraDir.y * THROW_SPEED, cameraDir.z * THROW_SPEED };
 
         const float v2 = THROW_SPEED * THROW_SPEED;
@@ -2748,7 +2852,7 @@ struct Scene {
 
         const float cosA = 1.0f / std::sqrt(1.0f + tanA * tanA);
         const float sinA = tanA * cosA;
-        return { dx / d * THROW_SPEED * cosA, THROW_SPEED * sinA, dz / d * THROW_SPEED * cosA };
+        return { dirX * THROW_SPEED * cosA, THROW_SPEED * sinA, dirZ * THROW_SPEED * cosA };
     }
 
     // Física de las pokéballs en pasos pequeños (así una bola rápida no atraviesa un objetivo).
@@ -2821,7 +2925,7 @@ struct Scene {
     }
 
     struct Interaction {
-        enum Kind { NONE, CHEST, NODE, GROUND, MACHINE, PORTAL, PROFESSOR, WEAKENED, FRUIT, PLOT, TRAINER, STATION, WORKTABLE } kind = NONE;
+        enum Kind { NONE, CHEST, NODE, GROUND, MACHINE, PORTAL, PROFESSOR, WEAKENED, FRUIT, PLOT, TRAINER, STATION, WORKTABLE, STARTER } kind = NONE;
         int index = -1;
     };
 
@@ -2858,6 +2962,10 @@ struct Scene {
     static constexpr float RADIO_FADE_IN = 0.18f, RADIO_FADE_OUT = 0.35f, RADIO_PICK_HOLD = 0.25f; // la rueda aparece rápido y se va despacio
     static constexpr const char* PICK_VERB = "Recoger";
     static constexpr const char* USE_VERB = "Usar";
+    static constexpr float STARTER_REACH = 2.3f; // distancia (en horizontal) a la que se puede elegir una starterball de la máquina
+    static constexpr const char* CHOOSE_VERB = "Elegir";
+    static constexpr const char* EXAMINE_VERB = "Examinar";
+    inline static const std::string STARTER_MACHINE_NAME = "máquina de iniciales";
     static constexpr const char* TALK_VERB = "Hablar con";
     static constexpr const char* FIGHT_VERB = "Retar a";
     static constexpr const char* SHOP_VERB = "Comprar a";
@@ -2901,6 +3009,8 @@ struct Scene {
     float m_swimLatch = 0.0f;
     float m_swimLogTime = 0.0f;
     mutable float m_viewPull = 1.0f, m_viewEyeY = 0.0f;
+    mutable DirectX::XMFLOAT3 m_viewEye = {};
+    mutable bool m_viewEyeValid = false;
     float m_cascadeTime = 0.0f; // segundos que lleva el jugador en una cascada con un pokémon que la remonta
     static constexpr float CASCADE_RANGE = 5.0f;     // a esta distancia de la cascada está en ella
     static constexpr float CASCADE_SEEK = 30.0f;     // si pasan por una a menos de esto, va a intentar subirla

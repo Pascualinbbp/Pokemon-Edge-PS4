@@ -129,6 +129,7 @@ namespace {
         // con comparación por hardware: el borde de la sombra (y la penumbra de una sombra tapada a medias) es suave.
         // 'ndl' = coseno entre la normal y la luz: con luz rasante el desplazamiento por la normal crece (si no, rayas y goteo de luz en el suelo y los troncos).
         float Shadow(float3 wpos, float3 n, float ndl) {
+            if (ShadowParams.w > 0.5f) return 1.0f; // bajo tierra no hay sol: ni se dibuja el mapa ni las sombras de la superficie se cuelan en las cuevas
             float4 lp = mul(float4(wpos + n * ShadowParams.y * (1.0f + 3.0f * (1.0f - ndl)), 1.0f), LightViewProj);
             float2 uv = lp.xy * float2(0.5f, -0.5f) + 0.5f;
             float depth = lp.z - ShadowParams.z;
@@ -1440,20 +1441,30 @@ void Renderer3D::addGeysers(const Scene& scene, float time) {
         const float dx = geyser.x - p.x, dz = geyser.z - p.z;
         if (dx * dx + dz * dz > 220.0f * 220.0f) continue;
         const float base = (std::max)(scene.world.waterLevel(geyser.x, geyser.z), scene.world.groundHeight(geyser.x, geyser.z));
-        for (int i = 0; i < 5; ++i) { // vapor
-            const float rise = std::fmod(time * 0.8f + i * 0.2f, 1.0f), size = 0.5f + 1.2f * rise;
-            add(m_cube, XMMatrixScaling(size, size, size) * XMMatrixRotationY(time + i) * XMMatrixTranslation(geyser.x + std::sin(i * 2.4f) * 0.5f, base + 0.4f + rise * 4.0f, geyser.z + std::cos(i * 2.4f) * 0.5f),
+        const float level = scene.world.eruption(geyser);
+        const float steam = geyser.radius * (level > 0.0f ? 1.4f : 0.7f);
+        for (int i = 0; i < 6; ++i) { // vapor sobre el lago
+            const float rise = std::fmod(time * 0.8f + i * 0.17f, 1.0f), size = (0.8f + 2.0f * rise) * (level > 0.0f ? 1.6f : 1.0f);
+            add(m_cube, XMMatrixScaling(size, size, size) * XMMatrixRotationY(time + i) * XMMatrixTranslation(geyser.x + std::sin(i * 2.4f) * steam, base + 0.4f + rise * 5.0f, geyser.z + std::cos(i * 2.4f) * steam),
                 { 0.92f, 0.94f, 0.96f, 1.0f }, false);
         }
-        const float level = scene.world.eruption(geyser);
         if (level <= 0.0f) continue;
+        // Chorro vertical: una columna de agua que sube desde el centro del lago hasta la altura de la erupción...
         const float top = geyser.height * level;
         const int count = static_cast<int>(top / 0.9f);
         for (int i = 0; i < count; ++i) {
-            const float t = static_cast<float>(i) / (std::max)(count, 1), a = time * 9.0f + i * 1.9f, r = geyser.radius * 0.35f * (1.0f - 0.4f * t) * std::fabs(std::sin(i * 2.7f));
-            const float s = 1.1f - 0.5f * t;
+            const float t = static_cast<float>(i) / (std::max)(count, 1), a = time * 9.0f + i * 1.9f, r = geyser.radius * 0.3f * (1.0f - 0.5f * t) * std::fabs(std::sin(i * 2.7f));
+            const float s = geyser.radius * (0.75f - 0.35f * t);
             add(m_cube, XMMatrixScaling(s, 0.9f, s) * XMMatrixRotationY(a) * XMMatrixTranslation(geyser.x + std::cos(a) * r, base + t * top, geyser.z + std::sin(a) * r),
                 { 0.85f, 0.95f, 1.0f, 0.25f }, false);
+        }
+        // ...y las gotas que lanza hacia arriba y que caen de vuelta en el lago.
+        constexpr int DROPS = 36;
+        for (int i = 0; i < DROPS; ++i) {
+            const float u = std::fmod(time * 0.45f + static_cast<float>(i) / DROPS, 1.0f), a = i * 2.399f, landing = geyser.radius * (0.8f + 2.2f * std::fabs(std::sin(i * 1.7f)));
+            const float y = top * (0.35f + 0.65f * std::fabs(std::sin(i * 0.9f))) * 4.0f * u * (1.0f - u), r = landing * u, size = 0.35f + 0.25f * std::fabs(std::sin(i * 3.1f));
+            add(m_cube, XMMatrixScaling(size, size, size) * XMMatrixRotationY(a) * XMMatrixTranslation(geyser.x + std::cos(a) * r, base + y, geyser.z + std::sin(a) * r),
+                { 0.80f, 0.92f, 1.0f, 0.35f }, false);
         }
     }
 }
@@ -1640,13 +1651,14 @@ void Renderer3D::addNode(const ResourceNode& node) {
             part({ 0.13f * bloom, 0.12f * bloom, 0.13f * bloom }, 0.0f, { 0.0f, h + 0.04f, 0.0f }, look.accent, 0.15f);
             part({ 0.17f * bloom, 0.10f * bloom, 0.17f * bloom }, 0.785f, { 0.0f, h + 0.12f, 0.0f }, look.accent, 0.15f);
             part({ 0.08f * bloom, 0.06f * bloom, 0.08f * bloom }, 0.0f, { 0.0f, h + 0.2f, 0.0f }, { look.accent.x * 0.8f, look.accent.y * 0.8f, look.accent.z * 0.8f }, 0.1f);
-        } else if (look.shape == Shape::SUNFLOWER) { // plato oscuro rodeado de pétalos amarillos, mirando de lado
+        } else if (look.shape == Shape::SUNFLOWER) { // plato oscuro rodeado de pétalos amarillos: el girasol mira siempre al este (+x)
             const float r = 0.5f * bloom;
-            part({ r * 0.55f, r * 0.55f, 0.07f }, 0.0f, { 0.0f, h, 0.0f }, { 0.28f, 0.17f, 0.07f }, 0.0f);
-            part({ r * 1.3f, r * 0.22f, 0.04f }, 0.0f, { 0.0f, h, -0.03f }, look.accent, 0.2f);
-            part({ r * 0.22f, r * 1.3f, 0.04f }, 0.0f, { 0.0f, h, -0.03f }, look.accent, 0.2f);
-            part({ r * 1.0f, r * 0.2f, 0.04f }, 0.0f, { 0.0f, h, -0.035f }, look.accent, 0.2f);
-            part({ r * 0.2f, r * 1.0f, 0.04f }, 0.785f, { 0.0f, h, -0.035f }, look.accent, 0.2f);
+            const XMMATRIX head = XMMatrixTranslation(node.shakeOffset(), 0.0f, 0.0f) * XMMatrixRotationY(-1.5707963f) * XMMatrixTranslation(p.x, p.y, p.z);
+            draw(head, { r * 0.55f, r * 0.55f, 0.07f }, 0.0f, { 0.0f, h, 0.0f }, { 0.28f, 0.17f, 0.07f }, 0.0f);
+            draw(head, { r * 1.3f, r * 0.22f, 0.04f }, 0.0f, { 0.0f, h, -0.03f }, look.accent, 0.2f);
+            draw(head, { r * 0.22f, r * 1.3f, 0.04f }, 0.0f, { 0.0f, h, -0.03f }, look.accent, 0.2f);
+            draw(head, { r * 1.0f, r * 0.2f, 0.04f }, 0.0f, { 0.0f, h, -0.035f }, look.accent, 0.2f);
+            draw(head, { r * 0.2f, r * 1.0f, 0.04f }, 0.785f, { 0.0f, h, -0.035f }, look.accent, 0.2f);
         } else { // margarita / amapola: pétalos en cruz y centro amarillo
             const float s = 0.30f * bloom;
             part({ s, 0.03f, s * 0.4f }, 0.0f, { 0.0f, h + 0.02f, 0.0f }, look.accent, 0.15f);
@@ -1987,7 +1999,7 @@ void Renderer3D::addStarterMachine(const Scene& scene) {
     // cúpula de cristal: solo cristal (brillo aditivo, deja ver lo de dentro)
     add(m_dome, XMMatrixScaling(domeR, domeR * 0.75f, domeR) * XMMatrixTranslation(0.0f, deck + 0.02f, 0.0f) * place, { 0.55f, 0.85f, 1.0f, 0.22f }, false, DrawKind::GLOW);
 
-    if (machine.npcVisible()) addPerson(machine.npc, machine.npcYaw, machine.npcOutfit, machine.npcPhase, machine.npcWalking(), machine.npcReach);
+    for (const StarterMachine::Visitor& v : machine.visitors) addPerson(v.pos, v.yaw, v.outfit, v.phase, v.walking(), v.reach);
 }
 
 // Combate por turnos: los dos pokémon frente a frente (con la embestida del que ataca, el temblor del que recibe y el destello del golpe).
@@ -2504,7 +2516,7 @@ void Renderer3D::updateFrame(ID3D11DeviceContext* context, const DayCycle::Light
     fc.skyZenith = { light.skyZenith.x, light.skyZenith.y, light.skyZenith.z, 0.0f };
     fc.skyHorizon = { light.skyHorizon.x, light.skyHorizon.y, light.skyHorizon.z, 0.0f };
     fc.skyParams = { light.starVisibility, light.warm, light.angle, light.time };
-    fc.shadowParams = { 1.0f / static_cast<float>(kShadowMapSize), kShadowNormalOffset, kShadowDepthBias, 0.0f };
+    fc.shadowParams = { 1.0f / static_cast<float>(kShadowMapSize), kShadowNormalOffset, kShadowDepthBias, env.darkness > 0.5f ? 1.0f : 0.0f }; // w = 1: bajo tierra no hay sombras
     fc.cameraPos = { env.eye.x, env.eye.y, env.eye.z, env.tide };
     const float day = (std::min)(1.0f, 0.25f + light.ambientSky.y * 1.2f); // el agua turbia y la niebla se oscurecen de noche
     const XMFLOAT3 fog = env.underwater ? XMFLOAT3{ 0.04f * day, 0.22f * day, 0.36f * day } : XMFLOAT3{ light.skyHorizon.x, light.skyHorizon.y, light.skyHorizon.z };
@@ -2595,7 +2607,7 @@ void Renderer3D::render(ID3D11DeviceContext* context, const Scene& scene, int wi
 
     CrashUtil::stage("dibujo: sombras");
     // 1. Mapa de sombras: la luz activa (sol o luna) ve todos los objetos cercanos.
-    renderShadowMap(context, lightMatrix);
+    if (env.darkness <= 0.5f) renderShadowMap(context, lightMatrix); // bajo tierra se ahorra el pase entero
     const auto perfShadow = PerfClock::now();
     const long long shadowDraws = m_drawCount, shadowTris = m_triCount;
     m_drawCount = m_triCount = 0;

@@ -53,6 +53,7 @@ class SaveManager {
         j["pokemon"]["pc"] = data.pc;
         j["pokemon"]["farm"] = data.farm;
         j["pokemon"]["farmClock"] = data.farmClock;
+        j["pokemon"]["starterChosen"] = data.starterChosen;
         j["pokemon"]["farmPlots"] = data.farmPlots;
         j["pokemon"]["dexSeen"] = data.dexSeen;
         j["pokemon"]["dexCaught"] = data.dexCaught;
@@ -95,6 +96,7 @@ class SaveManager {
         data.pc = JsonUtil::find<std::vector<std::string>>(j, { "pokemon", "pc" }).value_or(std::vector<std::string>{});
         data.farm = JsonUtil::find<std::vector<std::string>>(j, { "pokemon", "farm" }).value_or(std::vector<std::string>{});
         data.farmClock = JsonUtil::find<long long>(j, { "pokemon", "farmClock" }).value_or(0);
+        data.starterChosen = JsonUtil::find<bool>(j, { "pokemon", "starterChosen" }).value_or(!data.team.empty() || !data.pc.empty() || !data.farm.empty()); // guardados de antes: ya lo habían elegido si tenían pokémon
         data.farmPlots = JsonUtil::find<std::vector<std::string>>(j, { "pokemon", "farmPlots" }).value_or(std::vector<std::string>{});
         data.dexSeen = JsonUtil::find<std::vector<std::string>>(j, { "pokemon", "dexSeen" }).value_or(std::vector<std::string>{});
         data.dexCaught = JsonUtil::find<std::vector<std::string>>(j, { "pokemon", "dexCaught" }).value_or(std::vector<std::string>{});
