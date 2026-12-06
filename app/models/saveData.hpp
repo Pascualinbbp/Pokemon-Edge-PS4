@@ -19,6 +19,12 @@ struct SaveSummary {
     int badges = 0;
     int money = 0;
     int dexCaught = 0;
+    int dexSeen = 0;    // especies vistas (las capturadas también cuentan)
+    int dexTotal = 0;   // especies que hay en el juego
+    int tables = 0;     // estaciones construidas en la base
+    int workers = 0;    // pokémon trabajando en la granja
+    int xp = 0;         // experiencia dentro del nivel y la que falta para el siguiente (0 = nivel máximo)
+    int xpNext = 0;
 };
 
 struct SaveData {

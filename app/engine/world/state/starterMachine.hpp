@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <vector>
 #include <DirectXMath.h>
@@ -11,24 +12,33 @@
 // de datos), colocadas sin tocarse (la disposición se calcula sola según cuántas haya). Entrenadores distintos van llegando, cogen una al azar, se marchan y desaparecen,
 // hasta que el jugador habla con el Profesor Oak: entonces dejan de venir y Oak deja elegir entre las que quedan. Si ya no queda ninguna, el jugador llega tarde: Oak
 // cuenta que dejó dos pokéballs de emergencia (tabla starter_fallback: Pichu y Eevee) en un compartimento secreto, que se abre en el centro de la máquina.
+// La máquina muestra solo SHOWN starterballs representativas (habrá muchos iniciales y no cabrían); el resto sigue en 'balls' y se ofrece al hablar con Oak.
+// Los entrenadores aparecen lejos y fuera de la vista del jugador, CAMINAN hasta la máquina, cogen una, CAMINAN de vuelta y solo desaparecen cuando el jugador ya no los ve.
 // Los tiempos son ajustes (tabla game_setting). Lógica pura (sin dibujo ni interfaz): la escena la actualiza, el renderizador la dibuja y la interfaz de Oak la consulta.
 class StarterMachine {
     public:
     static constexpr float WALK_SPEED = 2.4f;
     static constexpr float EMERGE_SECONDS = 2.6f;   // lo que tarda en abrirse el compartimento y subir las pokéballs de reserva
-    static constexpr float BALL_RADIUS = 0.30f;     // radio de cada starterball dentro de la máquina
+    static constexpr float BALL_RADIUS = 0.15f;     // radio nativo de la starterball (Pokeball::RADIUS): se dibuja a escala 1
+    static constexpr int SHOWN = 3;                 // starterballs representativas que se ven en la máquina
+    static constexpr float SIGHT = 70.0f;           // más allá de esta distancia el jugador no ve a nadie
+    static constexpr float SIGHT_HALF_ANGLE = 1.05f; // medio ángulo (rad) del cono de visión que se considera "a la vista" (algo más ancho que la cámara)
+    static constexpr float NEAR_VIEW = 7.0f;        // a menos de esto se ve en cualquier dirección (la cámara orbita)
+    static constexpr float TAKE_SECONDS = 1.3f;     // lo que tarda en coger la starterball
     static constexpr float PITCH = BALL_RADIUS * 2.0f * 1.4f; // distancia mínima entre los centros de dos pokéballs (no se tocan)
     static constexpr float DECK_HEIGHT = 1.12f;     // altura de la plataforma donde se apoyan las pokéballs
     static constexpr float NPC_WIDTH = 0.5f, NPC_HEIGHT = 1.9f;
     static constexpr DirectX::XMFLOAT3 POSITION = { 5.6f, Physics::World::START_HEIGHT, 4.6f };
 
-    enum class Npc { AWAY, WALK_IN, WALK_OUT, GONE }; // AWAY: no hay entrenador a la vista; GONE: ya no vienen más (el jugador habló con Oak o terminó la elección)
+    enum class Npc { AWAY, WALK_IN, TAKE, WALK_OUT, GONE }; // AWAY: no hay entrenador a la vista; GONE: ya no vienen más (el jugador habló con Oak o terminó la elección)
 
     std::vector<int> balls;        // especies cuyas pokéballs siguen en la máquina
     std::vector<int> taken;        // las que se han llevado los entrenadores
     DirectX::XMFLOAT3 npc = POSITION;
     DirectX::XMFLOAT3 npcOutfit = { 0.2f, 0.6f, 0.35f };
     float npcYaw = 0.0f;
+    float npcPhase = 0.0f;         // fase del paso (rad): avanza con la distancia recorrida
+    float npcReach = 0.0f;         // 0..1: brazo extendido hacia la máquina al coger la pokéball
     Npc npcState = Npc::AWAY;
     bool talked = false;           // el jugador ya habló con Oak
     bool late = false;             // al hablar con Oak no quedaba ninguna
@@ -42,7 +52,8 @@ class StarterMachine {
         balls.clear();
         taken.clear();
         for (const PokemonSpecies& species : data.species) if (species.starter) balls.push_back(species.id);
-        m_slotIds = balls;
+        m_shown = { -1, -1, -1 };
+        refreshShown();
         m_first = data.setting("starter.npc_first_pick_seconds", 14.0f);
         m_interval = data.setting("starter.npc_pick_interval_seconds", 9.0f);
         m_clock = m_first;
@@ -51,27 +62,41 @@ class StarterMachine {
         emerge = 0.0f;
         open = !balls.empty() || !m_fallback.empty();
 
-        // Compartimento secreto en el centro: cabe la reserva. Los iniciales se colocan en anillos alrededor de él.
+        // Compartimento secreto en el centro: cabe la reserva. Las starterballs visibles se colocan en triángulo a su alrededor, fuera del recorrido de las tapas.
         m_reserve = ringSlots(static_cast<int>(m_fallback.size()), 0.0f);
         float reserveReach = 0.0f;
-        for (const DirectX::XMFLOAT2& s : m_reserve) reserveReach = (std::max)(reserveReach, (std::max)(std::abs(s.x), std::abs(s.y)));
-        m_hatchHalf = { reserveReach + BALL_RADIUS + 0.14f, (m_fallback.size() > 2 ? reserveReach : 0.0f) + BALL_RADIUS + 0.16f };
-        const float hatchRadius = std::sqrt(m_hatchHalf.x * m_hatchHalf.x + m_hatchHalf.y * m_hatchHalf.y);
-        m_slots = ringSlots(static_cast<int>(m_slotIds.size()), hatchRadius + BALL_RADIUS + 0.12f);
-        float reach = hatchRadius;
-        for (const DirectX::XMFLOAT2& s : m_slots) reach = (std::max)(reach, std::sqrt(s.x * s.x + s.y * s.y) + BALL_RADIUS);
-        m_domeRadius = reach + 0.28f;
-        m_deckRadius = m_domeRadius + 0.22f;
+        for (const DirectX::XMFLOAT2& r : m_reserve) reserveReach = (std::max)(reserveReach, (std::max)(std::abs(r.x), std::abs(r.y)));
+        m_hatchHalf = { reserveReach + BALL_RADIUS + 0.06f, (m_fallback.size() > 2 ? reserveReach : 0.0f) + BALL_RADIUS + 0.05f };
+        const float clearZ = m_hatchHalf.y + BALL_RADIUS + 0.05f;              // las dos de atrás quedan a z = -radio/2
+        const float ring = (std::max)(PITCH / (2.0f * std::sin(3.14159265f / 3.0f)), 2.0f * clearZ);
+        m_slots.clear();
+        for (int i = 0; i < SHOWN; ++i) {
+            const float angle = 1.57079633f + 2.0943951f * static_cast<float>(i);
+            m_slots.push_back({ std::cos(angle) * ring, std::sin(angle) * ring });
+        }
+        float reach = std::sqrt(m_hatchHalf.x * m_hatchHalf.x + m_hatchHalf.y * m_hatchHalf.y);
+        for (const DirectX::XMFLOAT2& r : m_slots) reach = (std::max)(reach, std::sqrt(r.x * r.x + r.y * r.y) + BALL_RADIUS);
+        m_domeRadius = reach + 0.20f;
+        m_deckRadius = m_domeRadius + 0.16f;
     }
 
     // --- Geometría de la máquina (la usa el dibujo y las colisiones) ---
     float domeRadius() const { return m_domeRadius; }
     float deckRadius() const { return m_deckRadius; }
     const DirectX::XMFLOAT2& hatchHalf() const { return m_hatchHalf; }
+    // Las starterballs que se ven ahora en la máquina (con la reserva abierta, las de reserva).
+    std::vector<int> shown() const {
+        if (refilled) return balls;
+        std::vector<int> out;
+        for (const int id : m_shown) if (id >= 0) out.push_back(id);
+        return out;
+    }
+    // El jugador y su cámara: de ahí sale qué se considera "a la vista" y la altura del suelo por donde caminan los entrenadores. La escena lo llama cada fotograma.
+    void observe(const Physics::World& world, float x, float z, float cameraYaw) { m_world = &world; m_viewX = x; m_viewZ = z; m_viewYaw = cameraYaw; m_hasView = true; }
     // Posición (x, z) de una pokéball respecto al centro de la máquina: las de reserva en el compartimento, las demás en su hueco fijo.
     DirectX::XMFLOAT2 slotOf(int speciesId) const {
         if (refilled) for (size_t i = 0; i < m_fallback.size() && i < m_reserve.size(); ++i) if (m_fallback[i] == speciesId) return m_reserve[i];
-        for (size_t i = 0; i < m_slotIds.size() && i < m_slots.size(); ++i) if (m_slotIds[i] == speciesId) return m_slots[i];
+        for (size_t i = 0; i < m_shown.size() && i < m_slots.size(); ++i) if (m_shown[i] == speciesId) return m_slots[i];
         return { 0.0f, 0.0f };
     }
 
@@ -90,32 +115,32 @@ class StarterMachine {
         if (npcVisible()) boxes.push_back({ { npc.x, npc.y + NPC_HEIGHT * 0.5f, npc.z }, { NPC_WIDTH * 0.5f, NPC_HEIGHT * 0.5f, NPC_WIDTH * 0.5f } });
         return boxes;
     }
-    bool npcVisible() const { return npcState == Npc::WALK_IN || npcState == Npc::WALK_OUT; }
+    bool npcVisible() const { return npcState == Npc::WALK_IN || npcState == Npc::TAKE || npcState == Npc::WALK_OUT; }
+    float npcWalking() const { return npcState == Npc::WALK_IN || npcState == Npc::WALK_OUT ? 1.0f : 0.0f; }
 
     void update(float dt) {
         if (!open) return;
         if (refilled && emerge < 1.0f) emerge = (std::min)(1.0f, emerge + dt / EMERGE_SECONDS);
         if (npcState == Npc::GONE) return;
         if (talked) { // Oak ya habló: el entrenador que quedaba se va y no vienen más
-            if (npcState == Npc::WALK_IN) { npcState = Npc::WALK_OUT; chooseExit(); }
+            if (npcState == Npc::WALK_IN || npcState == Npc::TAKE) beginExit();
             if (npcState == Npc::AWAY) { npcState = Npc::GONE; return; }
         }
         if (npcState == Npc::AWAY) {
             if (balls.empty()) return;
             m_clock -= dt;
-            if (m_clock <= 0.0f) newTrainer();
+            if (m_clock <= 0.0f && !newTrainer()) m_clock = 0.0f; // si ahora lo verían aparecer, espera a que miren hacia otro lado
         } else if (npcState == Npc::WALK_IN) {
-            if (walkTo(m_stand, dt)) { // llega y coge una al azar
-                if (!balls.empty()) {
-                    const size_t pick = static_cast<size_t>(RandomUtil::integer(0, static_cast<int>(balls.size()) - 1));
-                    taken.push_back(balls[pick]);
-                    balls.erase(balls.begin() + static_cast<long>(pick));
-                }
-                npcState = Npc::WALK_OUT;
-                chooseExit();
-            }
+            if (walkTo(m_stand, dt)) { npcState = Npc::TAKE; m_timer = TAKE_SECONDS; npcYaw = std::atan2(POSITION.x - npc.x, POSITION.z - npc.z); }
+        } else if (npcState == Npc::TAKE) {
+            m_timer -= dt;
+            npcReach = (std::min)(1.0f, (std::min)((TAKE_SECONDS - m_timer) * 4.0f, m_timer * 4.0f + 0.4f));
+            if (m_timer <= TAKE_SECONDS * 0.5f && !m_took) takeOne();
+            if (m_timer <= 0.0f) beginExit();
         } else if (npcState == Npc::WALK_OUT) {
-            if (walkTo(m_exit, dt)) { npcState = Npc::AWAY; m_clock = m_interval; } // se marcha y desaparece: el siguiente será otro entrenador
+            walkTo(m_exit, dt); // sigue andando por el mismo camino: desaparece solo cuando ya no se ve
+            const float dx = npc.x - POSITION.x, dz = npc.z - POSITION.z, d = std::sqrt(dx * dx + dz * dz);
+            if ((d > 14.0f && !seen(npc.x, npc.z)) || d > SIGHT) { npcState = Npc::AWAY; m_clock = m_interval; npcReach = 0.0f; }
         }
     }
 
@@ -137,6 +162,7 @@ class StarterMachine {
     // El jugador eligió: la máquina se cierra (lo no elegido queda en ella solo como decorado hasta la próxima sesión).
     void choose(int speciesId) {
         balls.erase(std::remove(balls.begin(), balls.end(), speciesId), balls.end());
+        refreshShown();
         open = false;
         npcState = Npc::GONE;
     }
@@ -146,7 +172,11 @@ class StarterMachine {
     void close() { if (open) { open = false; balls.clear(); npcState = Npc::GONE; } }
 
     private:
-    std::vector<int> m_fallback, m_slotIds;
+    std::vector<int> m_fallback;
+    std::array<int, SHOWN> m_shown = { -1, -1, -1 };
+    const Physics::World* m_world = nullptr;
+    float m_viewX = 0.0f, m_viewZ = 0.0f, m_viewYaw = 0.0f, m_timer = 0.0f;
+    bool m_hasView = false, m_took = false;
     std::vector<DirectX::XMFLOAT2> m_slots, m_reserve;
     DirectX::XMFLOAT2 m_hatchHalf = { 0.7f, 0.4f };
     float m_domeRadius = 1.6f, m_deckRadius = 1.9f;
@@ -181,8 +211,43 @@ class StarterMachine {
         return slots;
     }
 
-    // Un entrenador nuevo: aspecto distinto cada vez, entra desde un lado al azar y se coloca delante de la máquina por ese mismo lado.
-    void newTrainer() {
+    // Rellena los huecos vacíos de la máquina con las que quedan en 'balls' (y vacía los de las que ya no están).
+    void refreshShown() {
+        for (int& id : m_shown) if (id >= 0 && std::find(balls.begin(), balls.end(), id) == balls.end()) id = -1;
+        for (int& id : m_shown) {
+            if (id >= 0) continue;
+            for (const int candidate : balls) if (std::find(m_shown.begin(), m_shown.end(), candidate) == m_shown.end()) { id = candidate; break; }
+        }
+    }
+
+    float groundAt(float x, float z) const { return m_world ? m_world->groundHeight(x, z) : POSITION.y; }
+
+    // ¿Lo vería el jugador en (x, z)? Cerca, siempre; lejos, solo dentro del cono de la cámara y de la distancia de visión.
+    bool seen(float x, float z) const {
+        if (!m_hasView) return false;
+        const float dx = x - m_viewX, dz = z - m_viewZ, d = std::sqrt(dx * dx + dz * dz);
+        if (d < NEAR_VIEW) return true;
+        if (d > SIGHT) return false;
+        float diff = std::atan2(dx, dz) - m_viewYaw;
+        while (diff > 3.14159265f) diff -= 6.28318531f;
+        while (diff < -3.14159265f) diff += 6.28318531f;
+        return std::abs(diff) < SIGHT_HALF_ANGLE;
+    }
+
+    // Un entrenador nuevo: aspecto distinto cada vez. Aparece en un punto lejano que el jugador no ve (primero por el sureste, por donde está el camino) y camina hasta la máquina.
+    // Devuelve false si todos los puntos candidatos están ahora a la vista.
+    bool newTrainer() {
+        float angle = 0.0f, dist = 0.0f;
+        bool found = false;
+        for (int attempt = 0; attempt < 40 && !found; ++attempt) {
+            angle = attempt < 20 ? RandomUtil::range(0.15f, 1.45f) : RandomUtil::range(0.0f, 6.2831853f);
+            dist = RandomUtil::range(24.0f, 32.0f);
+            const float x = POSITION.x + std::sin(angle) * dist, z = POSITION.z + std::cos(angle) * dist;
+            if (seen(x, z)) continue;
+            if (m_world && m_world->waterLevel(x, z) > m_world->groundHeight(x, z) + 0.3f) continue; // sin agua
+            found = true;
+        }
+        if (!found) return false;
         static const DirectX::XMFLOAT3 OUTFITS[] = { { 0.85f, 0.25f, 0.25f }, { 0.25f, 0.45f, 0.90f }, { 0.25f, 0.70f, 0.35f }, { 0.90f, 0.70f, 0.20f }, { 0.60f, 0.30f, 0.80f },
                                                       { 0.95f, 0.50f, 0.20f }, { 0.20f, 0.75f, 0.75f }, { 0.90f, 0.40f, 0.65f }, { 0.35f, 0.35f, 0.40f }, { 0.55f, 0.80f, 0.25f } };
         constexpr int COUNT = static_cast<int>(sizeof(OUTFITS) / sizeof(OUTFITS[0]));
@@ -190,27 +255,56 @@ class StarterMachine {
         if (pick == m_lastOutfit) pick = (pick + 1 + RandomUtil::integer(0, COUNT - 2)) % COUNT;
         m_lastOutfit = pick;
         npcOutfit = OUTFITS[pick];
-        const float angle = RandomUtil::range(0.15f, 1.45f); // el sureste de la máquina, por donde está el camino
-        const float reachFar = RandomUtil::range(11.0f, 15.0f);
-        npc = { POSITION.x + std::sin(angle) * reachFar, POSITION.y, POSITION.z + std::cos(angle) * reachFar };
+        const float sx = POSITION.x + std::sin(angle) * dist, sz = POSITION.z + std::cos(angle) * dist;
+        npc = { sx, groundAt(sx, sz), sz };
         const float stand = m_deckRadius + 0.7f;
         m_stand = { POSITION.x + std::sin(angle) * stand, POSITION.y, POSITION.z + std::cos(angle) * stand };
         npcYaw = std::atan2(m_stand.x - npc.x, m_stand.z - npc.z);
+        npcPhase = 0.0f;
+        npcReach = 0.0f;
+        m_took = false;
         npcState = Npc::WALK_IN;
+        return true;
     }
 
-    void chooseExit() {
-        const float angle = RandomUtil::range(0.15f, 1.45f), reachFar = RandomUtil::range(13.0f, 17.0f);
-        m_exit = { POSITION.x + std::sin(angle) * reachFar, POSITION.y, POSITION.z + std::cos(angle) * reachFar };
+    // Coge una starterball (de las que se ven, si hay) y la máquina se rellena con otra representante.
+    void takeOne() {
+        m_took = true;
+        if (balls.empty()) return;
+        int pick = -1;
+        for (const int id : m_shown) if (id >= 0 && RandomUtil::integer(0, 1) == 0) { pick = id; break; }
+        if (pick < 0) pick = balls[static_cast<size_t>(RandomUtil::integer(0, static_cast<int>(balls.size()) - 1))];
+        taken.push_back(pick);
+        balls.erase(std::remove(balls.begin(), balls.end(), pick), balls.end());
+        refreshShown();
     }
 
+    // Se marcha por donde le dé la gana, hacia lejos, andando.
+    void beginExit() {
+        if (!m_took) takeOne();
+        npcReach = 0.0f;
+        const float angle = RandomUtil::range(0.0f, 6.2831853f);
+        m_exit = { POSITION.x + std::sin(angle) * (SIGHT + 20.0f), POSITION.y, POSITION.z + std::cos(angle) * (SIGHT + 20.0f) };
+        // por el lado del que vino si se puede: lo normal es volver por donde llegó
+        const float dx = npc.x - POSITION.x, dz = npc.z - POSITION.z, d = (std::max)(0.001f, std::sqrt(dx * dx + dz * dz));
+        if (RandomUtil::integer(0, 2) > 0) m_exit = { POSITION.x + dx / d * (SIGHT + 20.0f), POSITION.y, POSITION.z + dz / d * (SIGHT + 20.0f) };
+        npcState = Npc::WALK_OUT;
+    }
+
+    // Camina hacia 'to' girando poco a poco; la altura sigue al terreno. Devuelve true al llegar.
     bool walkTo(const DirectX::XMFLOAT3& to, float dt) {
         const float dx = to.x - npc.x, dz = to.z - npc.z, d = std::sqrt(dx * dx + dz * dz);
         if (d < 0.08f) return true;
+        float diff = std::atan2(dx, dz) - npcYaw;
+        while (diff > 3.14159265f) diff -= 6.28318531f;
+        while (diff < -3.14159265f) diff += 6.28318531f;
+        npcYaw += diff * (std::min)(1.0f, 8.0f * dt);
         const float step = (std::min)(d, WALK_SPEED * dt);
-        npc.x += dx / d * step;
-        npc.z += dz / d * step;
-        npcYaw = std::atan2(dx, dz);
-        return d - step < 0.08f;
+        npc.x += std::sin(npcYaw) * step;
+        npc.z += std::cos(npcYaw) * step;
+        npc.y = groundAt(npc.x, npc.z);
+        npcPhase += step * 3.2f; // un paso cada ~1 m
+        const float rx = to.x - npc.x, rz = to.z - npc.z;
+        return std::sqrt(rx * rx + rz * rz) < 0.12f;
     }
 };

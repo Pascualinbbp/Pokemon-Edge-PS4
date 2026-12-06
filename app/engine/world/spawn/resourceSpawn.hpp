@@ -99,6 +99,9 @@ namespace ResourceSpawn {
                     if (typeWeights[t] < 0.0f) typeWeights[t] = 0.0f;
                 }
             }
+            for (size_t t = 0; t < typeWeights.size(); ++t) { // el mundo no tiene piedra ni minerales: solo se sacan en la mina de la base
+                if (data.nodes[t].embedded || ResourceStyle::look(data.nodes[t].id).shape == ResourceStyle::Shape::ROCK) typeWeights[t] = 0.0f;
+            }
             float total = 0.0f;
             for (const float w : typeWeights) total += w;
             if (total <= 0.0f) return std::nullopt;

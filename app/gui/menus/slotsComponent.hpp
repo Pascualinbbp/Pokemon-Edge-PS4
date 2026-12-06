@@ -15,7 +15,7 @@
 // Pantallas con la lista de partidas guardadas (cargar una, o elegir cuál eliminar).
 namespace SlotsComponent {
     namespace detail {
-        inline constexpr float CARD_WIDTH = 600.0f, CARD_HEIGHT = 96.0f;
+        inline constexpr float CARD_WIDTH = 600.0f, CARD_HEIGHT = 158.0f;
         inline constexpr int TEAM_MAX = 6;
 
         // Ficha de una partida: ranura y fecha, nivel, medallas y Pokédex a la izquierda; el equipo (su sprite y nivel) a la derecha.
@@ -29,9 +29,14 @@ namespace SlotsComponent {
             if (!info.hasSummary) return; // partida guardada antes de existir el resumen
 
             const SaveSummary& summary = info.summary;
-            std::snprintf(text, sizeof(text), "Nivel %d   Pokédex %d   Monedas %d", summary.playerLevel, summary.dexCaught, summary.money);
-            const float lineY = a.y + CARD_HEIGHT - ImGui::GetFontSize() * 0.9f - 24.0f;
+            if (summary.xpNext > 0) std::snprintf(text, sizeof(text), "Nivel %d (%d/%d XP)   Pokémonedas %d", summary.playerLevel, summary.xp, summary.xpNext, summary.money);
+            else std::snprintf(text, sizeof(text), "Nivel %d (máximo)   Pokémonedas %d", summary.playerLevel, summary.money);
+            const float lineH = ImGui::GetFontSize() * 0.9f + 3.0f;
+            const float lineY = a.y + CARD_HEIGHT - lineH * 2.0f - 24.0f;
             GuiCards::text(dl, ImVec2(a.x + 18.0f, lineY), IM_COL32(230, 232, 245, 255), text, 0.9f);
+            if (summary.dexTotal > 0) std::snprintf(text, sizeof(text), "Pokédex %d capturados, %d vistos de %d   Base: %d estaciones, %d trabajando", summary.dexCaught, summary.dexSeen, summary.dexTotal, summary.tables, summary.workers);
+            else std::snprintf(text, sizeof(text), "Pokédex %d capturados", summary.dexCaught);
+            GuiCards::text(dl, ImVec2(a.x + 18.0f, lineY + lineH), IM_COL32(200, 204, 225, 255), text, 0.82f);
             for (int i = 0; i < PlayerProgress::MAX_BADGES; ++i) { // medallas: una marca por cada una (llena si se ha conseguido)
                 const ImVec2 c(a.x + 26.0f + i * 20.0f, a.y + CARD_HEIGHT - 14.0f);
                 if (i < summary.badges) dl->AddCircleFilled(c, 6.5f, IM_COL32(255, 205, 70, 255), 16);
@@ -43,7 +48,7 @@ namespace SlotsComponent {
             float x = b.x - 16.0f - count * (R * 2.0f + 8.0f) + 8.0f + R;
             for (int i = 0; i < count; ++i, x += R * 2.0f + 8.0f) {
                 const SaveTeamMember& member = summary.team[i];
-                const ImVec2 c(x, a.y + CARD_HEIGHT * 0.5f - 8.0f);
+                const ImVec2 c(x, a.y + 48.0f); // el equipo arriba a la derecha: debajo van las líneas de datos
                 dl->AddCircleFilled(c, R, IM_COL32(60, 66, 100, 235), 32);
                 dl->AddCircle(c, R, member.shiny ? IM_COL32(255, 220, 90, 255) : IM_COL32(255, 255, 255, 90), 32, member.shiny ? 2.5f : 1.5f);
                 ItemIcon::creature(dl, c, R * 0.62f, member.speciesId);

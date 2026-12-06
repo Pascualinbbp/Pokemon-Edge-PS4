@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <ctime>
+#include <string>
 #include <vector>
 #include "../../../models/gameData.hpp"
 #include "pokemonStorage.hpp"
@@ -21,7 +22,6 @@ class FarmWork {
     static constexpr float LEVEL_SPEEDUP = 0.25f;
     static constexpr float WALK_SPEED = 3.5f;
     static constexpr float SIZE = 0.7f;
-    static constexpr float BLOCK_SECONDS = 40.0f;        // tiempo que se aparta una parcela en la que el trabajo no tuvo efecto
     static constexpr float STEP_SECONDS = 5.0f;          // paso de la simulación de la ausencia
 
     static_assert(CYCLE_SECONDS < WORK_SECONDS, "una tarea debe caber en el turno de trabajo (si no, nunca termina)");
@@ -36,8 +36,8 @@ class FarmWork {
         bool placed = false;
         int plot = -1;        // parcela de la tarea actual (-1 = ninguna)
         int last = -1;        // última parcela atendida (el riego va rotando)
-        int blocked = -1;     // parcela donde el último trabajo no cambió nada (no se vuelve a intentar hasta que pase blockedFor): evita quedarse repitiendo una tarea imposible
-        float blockedFor = 0.0f;
+        float idleLog = 0.0f; // segundos hasta volver a comprobar y registrar por qué no tiene tarea
+        std::string note;     // último mensaje que se escribió en el registro sobre este trabajador (para no repetir la misma línea cada fotograma)
     };
 
     static Role roleOf(const PokemonSpecies& species) {

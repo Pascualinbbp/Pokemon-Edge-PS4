@@ -61,8 +61,15 @@ namespace {
     constexpr float kNodeDrawRange = 90.0f; // los materiales de recolección más lejos no se dibujan
     constexpr float kCaveDrawRange = 90.0f; // las galerías (y su decorado) más lejos no se dibujan
     constexpr float kLampRange = 50.0f;     // las luces del subsuelo más lejos no cuentan
+#if defined(__ORBIS__) // la PS4 rasteriza el mapa por software: menos área y menos texels (el borde se funde, no se corta)
+    constexpr UINT kShadowMapSize = 1024;
+    constexpr float kShadowHalfExtent = 40.0f; // radio de mundo que recibe sombras alrededor del jugador
+#else
     constexpr UINT kShadowMapSize = 2048;
-    constexpr float kShadowHalfExtent = 64.0f; // radio de mundo que recibe sombras alrededor del jugador
+    constexpr float kShadowHalfExtent = 64.0f;
+#endif
+    constexpr float kShadowCasterRange = kShadowHalfExtent * 0.92f; // los árboles más lejos del foco no proyectan sombra (ya cae fuera del mapa o en su borde fundido)
+    constexpr float kShadowFullLod = 12.0f;    // solo los árboles tan cerca del foco proyectan su sombra con el modelo medio; el resto con el más simple (la sombra no cambia de forma con la distancia a la cámara)
     constexpr float kLightDistance = 400.0f;
     constexpr float kLightDepth = 500.0f;      // profundidad total del volumen de sombras (cubre desde el mar hasta la isla del cielo)
     constexpr float kFarPlane = 700.0f;
@@ -120,18 +127,21 @@ namespace {
 
         // Fracción de luz directa que llega a un punto (1 = iluminado, 0 = en sombra). Promedia 3x3 lecturas
         // con comparación por hardware: el borde de la sombra (y la penumbra de una sombra tapada a medias) es suave.
-        float Shadow(float3 wpos, float3 n) {
-            float4 lp = mul(float4(wpos + n * ShadowParams.y, 1.0f), LightViewProj);
+        // 'ndl' = coseno entre la normal y la luz: con luz rasante el desplazamiento por la normal crece (si no, rayas y goteo de luz en el suelo y los troncos).
+        float Shadow(float3 wpos, float3 n, float ndl) {
+            float4 lp = mul(float4(wpos + n * ShadowParams.y * (1.0f + 3.0f * (1.0f - ndl)), 1.0f), LightViewProj);
             float2 uv = lp.xy * float2(0.5f, -0.5f) + 0.5f;
             float depth = lp.z - ShadowParams.z;
             if (uv.x < 0.0f || uv.x > 1.0f || uv.y < 0.0f || uv.y > 1.0f || lp.z > 1.0f) return 1.0f; // fuera del volumen de sombras: iluminado
+            float2 edge = abs(uv * 2.0f - 1.0f);
+            float edgeFade = smoothstep(0.80f, 1.0f, max(edge.x, edge.y)); // la sombra se funde hacia el borde del mapa en vez de cortarse de golpe
             float sum = 0.0f;
             [unroll] for (int y = 0; y <= 1; ++y) { // 2x2 lecturas con comparación por hardware (cada una ya filtra en bilineal): borde suave y mucho más barato
                 [unroll] for (int x = 0; x <= 1; ++x) {
                     sum += ShadowMap.SampleCmpLevelZero(ShadowSampler, uv + (float2(x, y) - 0.5f) * ShadowParams.x, depth);
                 }
             }
-            return sum * 0.25f;
+            return lerp(sum * 0.25f, 1.0f, edgeFade);
         }
 
         // Niebla (o agua turbia bajo la superficie) y oscuridad de cuevas: solo se ve lo que queda cerca de la luz del jugador.
@@ -158,7 +168,7 @@ namespace {
             float3 n = normalize(input.nrm);
             float diffuse = saturate(dot(n, LightDir.xyz));
             float lit = 0.0f;
-            if (diffuse > 0.0f) lit = Shadow(input.wpos, n);
+            if (diffuse > 0.0f) lit = Shadow(input.wpos, n, diffuse);
             float3 ambient = lerp(AmbientGround.rgb, AmbientSky.rgb, n.y * 0.5f + 0.5f);
             // El alfa del vértice indica cuánto se tiñe (1 = todo, 0 = conserva su color); el alfa del tinte es el brillo propio.
             float3 albedo = lerp(input.col.rgb, input.col.rgb * Tint.rgb, input.col.a);
@@ -178,7 +188,7 @@ namespace {
             float3 n = normalize(input.nrm);
             float diffuse = saturate(dot(n, LightDir.xyz));
             float lit = 0.0f;
-            if (diffuse > 0.0f) lit = Shadow(input.wpos, n);
+            if (diffuse > 0.0f) lit = Shadow(input.wpos, n, diffuse);
             float3 ambient = lerp(AmbientGround.rgb, AmbientSky.rgb, n.y * 0.5f + 0.5f);
             float3 tex = ModelTexture.Sample(ModelSampler, input.col.xy).rgb;
             float redness = saturate((tex.r - max(tex.g, tex.b)) * 3.0f) * input.col.z;
@@ -1370,12 +1380,7 @@ void Renderer3D::addUnderground(const Scene& scene) {
                 block({ prop.w * 0.6f, prop.h * 0.7f, prop.w * 0.6f }, turn + 0.8f, { a.x + prop.w * 0.7f, a.y + prop.h * 0.35f, a.z }, tint(style.r, style.g, style.b, style.glow));
                 if (d2 < kLampRange * kLampRange) m_lamps.push_back({ { a.x, a.y + prop.h * 0.5f, a.z }, 7.0f, { style.r * style.glow, style.g * style.glow, style.b * style.glow }, std::sqrt(d2) });
                 break;
-            case Prop::ORE:
-                block({ prop.w, prop.w * 0.8f, prop.w }, turn, a, tint(0.34f, 0.32f, 0.31f));
-                for (int k = 0; k < 3; ++k) {
-                    const float ang = turn + k * 2.1f;
-                    block({ prop.w * 0.32f, prop.w * 0.32f, prop.w * 0.32f }, ang, { a.x + std::cos(ang) * prop.w * 0.42f, a.y + (k - 1) * prop.w * 0.2f, a.z + std::sin(ang) * prop.w * 0.42f }, tint(style.r, style.g, style.b, style.glow));
-                }
+            case Prop::ORE: // el mundo no tiene minerales (solo la mina de la base): las vetas decorativas de las cuevas tampoco se dibujan
                 break;
             case Prop::LAMP: {
                 const XMFLOAT3& n = prop.b;
@@ -1552,7 +1557,9 @@ void Renderer3D::addNode(const ResourceNode& node) {
                     if (s2 < 1.0f) put(2, 1.0f - s2, true, true, false);
                     else put(2, 1.0f, false, true, false);
                 }
-                put(stage >= 2 ? (d < kLod1 ? 1 : 2) : 0, 1.0f, false, false, true); // solo sombra
+                const float sdx = p.x - m_focus.x, sdz = p.z - m_focus.z; // la sombra depende de la distancia al foco de la luz, no de la cámara
+                const float sd = std::sqrt(sdx * sdx + sdz * sdz);
+                if (sd < kShadowCasterRange) put(stage >= 2 ? (sd < kShadowFullLod ? 1 : 2) : 0, 1.0f, false, false, true); // solo sombra
                 return;
             }
         }
@@ -1906,18 +1913,24 @@ void Renderer3D::addProfessor(const Scene& scene) {
     part({ 0.33f, 0.12f, 0.33f }, { 0.0f, 1.83f, -0.02f }, hair);                  // pelo
 }
 
-// Un personaje de cubos (como el profesor): piernas, chaqueta del color dado, cabeza y gorra. 'yaw' = hacia dónde mira.
-void Renderer3D::addPerson(const XMFLOAT3& p, float yaw, const XMFLOAT3& outfit) {
-    const XMMATRIX place = XMMatrixRotationY(yaw) * XMMatrixTranslation(p.x, p.y, p.z);
+// Un personaje de cubos (como el profesor): piernas, chaqueta del color dado, cabeza y gorra. 'yaw' = hacia dónde mira. 'phase' = fase del paso (rad), 'walking' 0..1 = cuánto
+// se mueve (piernas y brazos oscilan en sentidos contrarios y el cuerpo sube y baja un poco), 'reach' 0..1 = brazo derecho extendido al frente (coger algo).
+void Renderer3D::addPerson(const XMFLOAT3& p, float yaw, const XMFLOAT3& outfit, float phase, float walking, float reach) {
+    const float swing = std::sin(phase) * 0.7f * walking, bob = std::abs(std::cos(phase)) * 0.04f * walking;
+    const XMMATRIX place = XMMatrixRotationY(yaw) * XMMatrixTranslation(p.x, p.y + bob, p.z);
     const auto part = [&](const XMFLOAT3& size, const XMFLOAT3& at, const XMFLOAT3& color) {
         add(m_cube, XMMatrixScaling(size.x, size.y, size.z) * XMMatrixTranslation(at.x, at.y, at.z) * place, { color.x, color.y, color.z, 0.0f });
     };
+    // extremidad que gira desde su extremo superior (cadera u hombro)
+    const auto limb = [&](const XMFLOAT3& size, const XMFLOAT3& at, const XMFLOAT3& color, float angle) {
+        add(m_cube, XMMatrixScaling(size.x, size.y, size.z) * XMMatrixTranslation(0.0f, -size.y * 0.5f, 0.0f) * XMMatrixRotationX(angle) * XMMatrixTranslation(at.x, at.y + size.y * 0.5f, at.z) * place, { color.x, color.y, color.z, 0.0f });
+    };
     const XMFLOAT3 skin = { 0.93f, 0.76f, 0.60f }, pants = { 0.22f, 0.24f, 0.32f }, hat = { outfit.x * 0.7f, outfit.y * 0.7f, outfit.z * 0.7f };
-    part({ 0.17f, 0.80f, 0.20f }, { 0.12f, 0.40f, 0.0f }, pants);
-    part({ 0.17f, 0.80f, 0.20f }, { -0.12f, 0.40f, 0.0f }, pants);
+    limb({ 0.17f, 0.80f, 0.20f }, { 0.12f, 0.40f, 0.0f }, pants, swing);
+    limb({ 0.17f, 0.80f, 0.20f }, { -0.12f, 0.40f, 0.0f }, pants, -swing);
     part({ 0.50f, 0.66f, 0.28f }, { 0.0f, 1.13f, 0.0f }, outfit);          // chaqueta
-    part({ 0.14f, 0.60f, 0.16f }, { 0.33f, 1.10f, 0.0f }, outfit);          // brazos
-    part({ 0.14f, 0.60f, 0.16f }, { -0.33f, 1.10f, 0.0f }, outfit);
+    limb({ 0.14f, 0.60f, 0.16f }, { 0.33f, 1.10f, 0.0f }, outfit, -swing - reach * 1.4f); // brazos
+    limb({ 0.14f, 0.60f, 0.16f }, { -0.33f, 1.10f, 0.0f }, outfit, swing);
     part({ 0.30f, 0.30f, 0.30f }, { 0.0f, 1.63f, 0.0f }, skin);             // cabeza
     part({ 0.34f, 0.12f, 0.34f }, { 0.0f, 1.82f, 0.0f }, hat);              // gorra
     part({ 0.34f, 0.05f, 0.16f }, { 0.0f, 1.76f, 0.22f }, hat);             // visera
@@ -1960,33 +1973,21 @@ void Renderer3D::addStarterMachine(const Scene& scene) {
     }
 
     // starterballs: cada una sobre su peana, en su hueco (la disposición garantiza que no se tocan)
-    const float scale = StarterMachine::BALL_RADIUS / Pokeball::RADIUS;
-    for (const int id : machine.balls) {
+    static_assert(StarterMachine::BALL_RADIUS == Pokeball::RADIUS, "la starterball se dibuja a su tamaño nativo");
+    for (const int id : machine.shown()) {
         const XMFLOAT2 slot = machine.slotOf(id);
         const bool reserve = machine.refilled;
         const float rise = reserve ? (std::max)(0.0f, (machine.emerge - 0.33f) / 0.67f) : 1.0f; // sube cuando el compartimento ya está abierto
         const float baseY = deck + 0.05f, hidden = baseY - StarterMachine::BALL_RADIUS * 2.2f;
         const float y = (reserve ? hidden + (baseY - hidden) * rise : baseY) + StarterMachine::BALL_RADIUS;
         if (!reserve) add(m_cylinder, XMMatrixScaling(StarterMachine::BALL_RADIUS * 1.15f, 0.05f, StarterMachine::BALL_RADIUS * 1.15f) * XMMatrixTranslation(slot.x, deck + 0.0f, slot.y) * place, { 0.30f, 0.32f, 0.38f, 0.0f });
-        addBall(4, { p.x + slot.x, p.y + y, p.z + slot.y }, (std::abs(slot.x) + std::abs(slot.y) > 0.01f ? std::atan2(slot.x, slot.y) : 0.0f), 0.0f, 0.0f, 0.0f, scale, 0.0f);
+        addBall(4, { p.x + slot.x, p.y + y, p.z + slot.y }, (std::abs(slot.x) + std::abs(slot.y) > 0.01f ? std::atan2(slot.x, slot.y) : 0.0f), 0.0f, 0.0f, 0.0f, 1.0f, 0.0f);
     }
 
-    // cúpula de cristal: brillo aditivo (deja ver lo de dentro), aro metálico en la base y nervios
-    add(m_dome, XMMatrixScaling(domeR, domeR * 0.8f, domeR) * XMMatrixTranslation(0.0f, deck + 0.02f, 0.0f) * place, { 0.55f, 0.85f, 1.0f, 0.22f }, false, DrawKind::GLOW);
-    cylinder(domeR + 0.05f, deck + 0.0f, 0.09f, steel);
-    constexpr int ribs = 8, steps = 7;
-    for (int r = 0; r < ribs; ++r) {
-        const float a = XM_2PI * static_cast<float>(r) / ribs;
-        for (int k = 0; k < steps; ++k) {
-            const float t0 = XM_PIDIV2 * static_cast<float>(k) / steps, t1 = XM_PIDIV2 * static_cast<float>(k + 1) / steps, tm = (t0 + t1) * 0.5f;
-            const float hx = std::cos(tm) * domeR, hy = std::sin(tm) * domeR * 0.8f, len = std::sqrt(std::pow((std::cos(t1) - std::cos(t0)) * domeR, 2.0f) + std::pow((std::sin(t1) - std::sin(t0)) * domeR * 0.8f, 2.0f));
-            const float pitch = std::atan2((std::sin(t1) - std::sin(t0)) * 0.8f, (std::cos(t1) - std::cos(t0)));
-            add(m_cube, XMMatrixScaling(0.05f, 0.05f, len * 1.05f) * XMMatrixRotationX(-pitch) * XMMatrixTranslation(0.0f, hy, hx) * XMMatrixRotationY(a) * XMMatrixTranslation(0.0f, deck + 0.02f, 0.0f) * place, { 0.80f, 0.84f, 0.92f, 0.0f });
-        }
-    }
-    cylinder(0.08f, deck + domeR * 0.8f - 0.02f, 0.09f, steel); // remate
+    // cúpula de cristal: solo cristal (brillo aditivo, deja ver lo de dentro)
+    add(m_dome, XMMatrixScaling(domeR, domeR * 0.75f, domeR) * XMMatrixTranslation(0.0f, deck + 0.02f, 0.0f) * place, { 0.55f, 0.85f, 1.0f, 0.22f }, false, DrawKind::GLOW);
 
-    if (machine.npcVisible()) addPerson(machine.npc, machine.npcYaw, machine.npcOutfit);
+    if (machine.npcVisible()) addPerson(machine.npc, machine.npcYaw, machine.npcOutfit, machine.npcPhase, machine.npcWalking(), machine.npcReach);
 }
 
 // Combate por turnos: los dos pokémon frente a frente (con la embestida del que ataca, el temblor del que recibe y el destello del golpe).
@@ -2207,27 +2208,13 @@ void Renderer3D::addBuildGhost(const Scene& scene) {
         add(m_cube, XMMatrixScaling(h.x * 2.0f + 0.1f, 0.2f, h.y * 2.0f + 0.1f) * XMMatrixTranslation(st.position.x, y + 0.1f, st.position.z), color, false);
         return;
     }
-    // Cuadrícula de la isla (solo cerca del cursor, que se desvanece con la distancia) y, en rojo, las casillas que ya ocupan otras mesas.
-    const float cell = scene.gridCell(), ox = Scene::gridOriginX(), oz = Scene::gridOriginZ();
-    const float reach = 9.0f;
-    const int i0 = static_cast<int>(std::floor((build.ghostX - reach - ox) / cell)), i1 = static_cast<int>(std::ceil((build.ghostX + reach - ox) / cell));
-    const int j0 = static_cast<int>(std::floor((build.ghostZ - reach - oz) / cell)), j1 = static_cast<int>(std::ceil((build.ghostZ + reach - oz) / cell));
-    const float x0 = ox + i0 * cell, x1 = ox + i1 * cell, z0 = oz + j0 * cell, z1 = oz + j1 * cell;
-    for (int i = i0; i <= i1; ++i) {
-        const float x = ox + i * cell, fade = (std::max)(0.0f, 1.0f - std::fabs(x - build.ghostX) / reach);
-        add(m_cube, XMMatrixScaling(0.05f, 0.03f, z1 - z0) * XMMatrixTranslation(x, y + 0.03f, (z0 + z1) * 0.5f), { 0.75f * fade, 0.85f * fade, 1.0f * fade, 1.0f }, false);
-    }
-    for (int j = j0; j <= j1; ++j) {
-        const float z = oz + j * cell, fade = (std::max)(0.0f, 1.0f - std::fabs(z - build.ghostZ) / reach);
-        add(m_cube, XMMatrixScaling(x1 - x0, 0.03f, 0.05f) * XMMatrixTranslation((x0 + x1) * 0.5f, y + 0.03f, z), { 0.75f * fade, 0.85f * fade, 1.0f * fade, 1.0f }, false);
-    }
-    for (const Base::Station& other : scene.home.stations) {
-        if (!other.built) continue;
-        const StationType* t = scene.data().station(other.typeId);
-        if (!t) continue;
-        const XMFLOAT2 h = scene.footprintHalf(*t, other.yaw);
-        add(m_cube, XMMatrixScaling(h.x * 2.0f, 0.04f, h.y * 2.0f) * XMMatrixTranslation(other.position.x, y + 0.04f, other.position.z), { 0.55f, 0.12f, 0.10f, 1.0f }, false);
-    }
+    // Una sola cuadrícula cuadrada sobre toda la zona construible (las piezas se encajan en ella).
+    const float cell = scene.gridCell();
+    const Scene::BuildZone zone = scene.buildZone();
+    const float cx = (zone.minX + zone.maxX) * 0.5f, cz = (zone.minZ + zone.maxZ) * 0.5f, w = zone.maxX - zone.minX, d = zone.maxZ - zone.minZ;
+    const XMFLOAT4 line = { 0.55f, 0.72f, 0.85f, 1.0f }, edge = { 0.85f, 0.95f, 1.0f, 1.0f };
+    for (int i = 0; i <= zone.cellsX; ++i) add(m_cube, XMMatrixScaling(i == 0 || i == zone.cellsX ? 0.09f : 0.04f, 0.03f, d) * XMMatrixTranslation(zone.minX + i * cell, y + 0.03f, cz), i == 0 || i == zone.cellsX ? edge : line, false);
+    for (int j = 0; j <= zone.cellsZ; ++j) add(m_cube, XMMatrixScaling(w, 0.03f, j == 0 || j == zone.cellsZ ? 0.09f : 0.04f) * XMMatrixTranslation(cx, y + 0.03f, zone.minZ + j * cell), j == 0 || j == zone.cellsZ ? edge : line, false);
     // La pieza: el rectángulo exacto de casillas que ocupará (verde = se puede, rojo = no).
     const XMMATRIX at = XMMatrixTranslation(build.ghostX, y, build.ghostZ);
     add(m_cube, XMMatrixScaling(build.ghostHalfX * 2.0f, 0.12f, build.ghostHalfZ * 2.0f) * XMMatrixTranslation(0.0f, 0.06f, 0.0f) * at, color, false);

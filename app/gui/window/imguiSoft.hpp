@@ -151,7 +151,19 @@ namespace ImGuiSoft {
             for (int y = y0; y < y1; ++y) {
                 const float py = y + 0.5f;
                 if (py < clip.y || py >= clip.w) continue;
-                for (int x = x0; x < x1; ++x) {
+                // Tramo de la fila que cae dentro del triángulo (cruce de la recta de la fila con sus tres aristas): no se recorre todo el rectángulo envolvente
+                float sx0 = 1.0e30f, sx1 = -1.0e30f;
+                const ImVec2* pts[3] = { &a.pos, &b.pos, &c.pos };
+                for (int e = 0; e < 3; ++e) {
+                    const ImVec2& p = *pts[e]; const ImVec2& q = *pts[(e + 1) % 3];
+                    if ((p.y <= py && q.y > py) || (q.y <= py && p.y > py)) {
+                        const float t = (py - p.y) / (q.y - p.y), xx = p.x + (q.x - p.x) * t;
+                        sx0 = (std::min)(sx0, xx); sx1 = (std::max)(sx1, xx);
+                    }
+                }
+                if (sx0 > sx1) continue;
+                const int xa = (std::max)(x0, static_cast<int>(std::floor(sx0 - 0.5f - 1e-3f))), xb = (std::min)(x1, static_cast<int>(std::ceil(sx1 - 0.5f + 1e-3f)) + 1);
+                for (int x = xa; x < xb; ++x) {
                     const float px = x + 0.5f;
                     if (px < clip.x || px >= clip.z) continue;
                     const float w1 = ((px - a.pos.x) * (c.pos.y - a.pos.y) - (c.pos.x - a.pos.x) * (py - a.pos.y)) * inv;

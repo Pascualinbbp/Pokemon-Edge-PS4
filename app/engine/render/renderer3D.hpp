@@ -162,7 +162,7 @@ class Renderer3D {
     void addPortal(const Portal& portal, const DirectX::XMFLOAT3& accent);
     void addFarm(const Scene& scene);
     void addProfessor(const Scene& scene);
-    void addPerson(const DirectX::XMFLOAT3& p, float yaw, const DirectX::XMFLOAT3& outfit);
+    void addPerson(const DirectX::XMFLOAT3& p, float yaw, const DirectX::XMFLOAT3& outfit, float phase = 0.0f, float walking = 0.0f, float reach = 0.0f);
     void addTrainers(const Scene& scene);
     void addStarterMachine(const Scene& scene);
     void addBattle(const Scene& scene);

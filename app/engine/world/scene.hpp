@@ -277,6 +277,7 @@ struct Scene {
         throwCooldown = (std::max)(0.0f, throwCooldown - dt);
         noticeTime = (std::max)(0.0f, noticeTime - dt);
         updateFarmWork(dt);
+        starterMachine.observe(world, player.body.position.x, player.body.position.z, camera.yaw());
         if (!needsStarter()) starterMachine.close(); else starterMachine.update(dt);
         if (m_aiming && input.throwBall && !wheel && !aimingAtTrainerPokemon()) m_throwQueued = THROW_BUFFER; // el clic se recuerda unos instantes: lanzar no depende de si caminamos, corremos o nadamos
         m_throwQueued = (std::max)(0.0f, m_throwQueued - dt);
@@ -795,8 +796,6 @@ struct Scene {
         if (!plot.built || plot.ore || plot.plan < 0 || !nodes[static_cast<size_t>(plot.node)].gone()) return false;
         const Plantable* plant = m_data->plantable(plot.plan);
         if (!plant || plant->stationTypeId != plot.type) return false;
-        const std::vector<int> usable = availableSeeds(plot.type); // lo mismo que exige sow(): si no, el trabajador se quedaría intentándolo para siempre
-        if (std::find(usable.begin(), usable.end(), plot.plan) == usable.end()) return false;
         const Item* seeds = seedItem(plot.plan);
         return seeds && inventory.count(seeds->id) > 0 && Crops::typeIndexOf(*m_data, plot.plan) >= 0;
     }
@@ -805,14 +804,15 @@ struct Scene {
     int pickPlot(FarmWork::Role role, const std::vector<FarmWork::Worker>& crew, size_t self) const {
         const int count = siteCount();
         const FarmWork::Worker& w = crew[self];
-        const auto taken = [&](int i) { if (i == w.blocked && w.blockedFor > 0.0f) return true; for (size_t k = 0; k < crew.size(); ++k) if (k != self && crew[k].plot == i) return true; return false; };
+        (void)w;
+        const auto taken = [&](int i) { for (size_t k = 0; k < crew.size(); ++k) if (k != self && crew[k].plot == i) return true; return false; };
         const auto growing = [&](int i) { return siteUsable(i) && !site(i).ore && !nodes[static_cast<size_t>(site(i).node)].gone() && nodes[static_cast<size_t>(site(i).node)].growing(); };
         if (role == FarmWork::Role::WATER) { // riega las plantas que aún crecen, rotando
             for (int k = 1; k <= count; ++k) {
                 const int i = (w.last + k + count) % count;
                 if (growing(i) && !taken(i)) return i;
             }
-            for (int i = 0; i < count; ++i) if (growing(i) && !(i == w.blocked && w.blockedFor > 0.0f)) return i;
+            for (int i = 0; i < count; ++i) if (growing(i)) return i;
         } else if (role == FarmWork::Role::CHOP || role == FarmWork::Role::MINE) {
             for (int i = 0; i < count; ++i) if (!taken(i) && (role == FarmWork::Role::CHOP ? plotChoppable(site(i)) : plotMinable(site(i)))) return i;
         } else if (role == FarmWork::Role::GATHER) { // primero lo que está listo; si no, sembrar lo designado
@@ -832,7 +832,54 @@ struct Scene {
         return plotRipe(plot) || plotPlantable(plot);
     }
 
-    // Devuelve si el trabajo cambió algo (crecimiento, golpes, cosecha, siembra): si no, la parcela se aparta un rato.
+    // --- Registro de los trabajadores: cada línea dice qué hace o por qué no hace nada (solo se escribe cuando cambia, no cada fotograma). ---
+    static const char* roleName(FarmWork::Role role) {
+        switch (role) { case FarmWork::Role::WATER: return "regar"; case FarmWork::Role::GATHER: return "recolectar"; case FarmWork::Role::CHOP: return "talar"; case FarmWork::Role::MINE: return "picar"; default: return "ninguno"; }
+    }
+    void crewLog(FarmWork::Worker& w, size_t index, const PokemonSpecies* species, FarmWork::Role role, const std::string& message) {
+        const std::string line = "#" + std::to_string(index) + " " + (species ? species->name : std::string("?")) + " (" + roleName(role) + "): " + message;
+        if (line == w.note) return;
+        w.note = line;
+        Logger::logInfo("CREW", line);
+    }
+    // Describe una parcela: estación, posición, nodo (crecimiento, golpes, listo) y designación de siembra con lo que falla.
+    std::string plotDescribe(int index) const {
+        if (index < 0 || index >= siteCount()) return "parcela " + std::to_string(index) + " fuera de rango (" + std::to_string(siteCount()) + " sitios)";
+        const Crops::Plot& plot = site(index);
+        std::string out = "parcela " + std::to_string(index) + " [" + (stationOf(plot) ? stationOf(plot)->name : std::string("sin estación")) + " en " + std::to_string(plot.position.x) + "," + std::to_string(plot.position.z) + "]";
+        if (!plot.built) return out + " sin construir";
+        if (plot.node < 0 || plot.node >= static_cast<int>(nodes.size())) return out + " sin nodo (node=" + std::to_string(plot.node) + ")";
+        const ResourceNode& node = nodes[static_cast<size_t>(plot.node)];
+        out += std::string(plot.ore ? " mina" : " cultivo") + " nodo tipo " + std::to_string(node.typeId()) + (node.gone() ? " vacío" : " con planta") + " crecimiento " + std::to_string(node.growth()) + " golpes " + std::to_string(node.hits()) + (node.growing() ? " creciendo" : "") + (node.workable() ? " recolectable" : " no recolectable");
+        if (plot.plan >= 0) {
+            const Plantable* plant = m_data->plantable(plot.plan);
+            const Item* seeds = plant ? seedItem(plot.plan) : nullptr;
+            out += " designada " + std::to_string(plot.plan) + (plant ? "" : " (SIN fila en plantable)") + (plant && plant->stationTypeId != plot.type ? " (su estación es otra: " + std::to_string(plant->stationTypeId) + " vs " + std::to_string(plot.type) + ")" : "")
+                + (seeds ? " semillas " + std::to_string(inventory.count(seeds->id)) : " (SIN objeto de semilla)") + (Crops::typeIndexOf(*m_data, plot.plan) < 0 ? " (SIN tipo de nodo)" : "");
+        } else out += " sin designación de siembra";
+        return out;
+    }
+    // Por qué un trabajador no encuentra nada que hacer: recuento de lo que hay en el hogar.
+    std::string idleReason(FarmWork::Role role) const {
+        const int count = siteCount();
+        int usable = 0, growingN = 0, ripe = 0, plantable = 0, planned = 0, emptyN = 0, minable = 0, choppable = 0;
+        for (int i = 0; i < count; ++i) {
+            if (!siteUsable(i)) continue;
+            ++usable;
+            const Crops::Plot& plot = site(i);
+            const ResourceNode& node = nodes[static_cast<size_t>(plot.node)];
+            if (!plot.ore && node.growing() && !node.gone()) ++growingN;
+            if (plotRipe(plot)) ++ripe;
+            if (plotPlantable(plot)) ++plantable;
+            if (plotMinable(plot)) ++minable;
+            if (plotChoppable(plot)) ++choppable;
+            if (!plot.ore && node.gone()) { ++emptyN; if (plot.plan >= 0) ++planned; }
+        }
+        return "sin tarea: " + std::to_string(usable) + "/" + std::to_string(count) + " sitios usables, creciendo " + std::to_string(growingN) + ", listos " + std::to_string(ripe) + ", vacíos " + std::to_string(emptyN) + " (con designación " + std::to_string(planned)
+            + ", sembrables ahora " + std::to_string(plantable) + "), minables " + std::to_string(minable) + ", talables " + std::to_string(choppable) + (role == FarmWork::Role::NONE ? "; su especie no tiene oficio" : "");
+    }
+
+    // Devuelve si el trabajo cambió algo (crecimiento, golpes, cosecha, siembra); el llamador lo escribe en el registro.
     bool performJob(FarmWork::Role role, int index, const PokemonSpecies& species) {
         Crops::Plot& plot = plots[static_cast<size_t>(index)];
         ResourceNode& node = nodes[static_cast<size_t>(plot.node)];
@@ -863,12 +910,21 @@ struct Scene {
             const FarmWork::Role role = species ? FarmWork::roleOf(*species) : FarmWork::Role::NONE;
             const float angle = static_cast<float>(i) * 1.0472f + 0.5f, restX = world.flat.x + std::cos(angle) * 6.5f, restZ = world.flat.z + std::sin(angle) * 6.5f;
             if (!w.placed) { w.x = restX; w.z = restZ; w.placed = true; w.phase = static_cast<float>(i) * 12.0f; }
-            w.blockedFor = (std::max)(0.0f, w.blockedFor - dt);
             w.phase = std::fmod(w.phase + dt, FarmWork::WORK_SECONDS + FarmWork::REST_SECONDS);
             w.working = false;
             const bool shift = role != FarmWork::Role::NONE && w.phase < FarmWork::WORK_SECONDS && siteCount() > 0;
             if (shift && w.plot >= 0 && !jobValid(role, w.plot)) w.plot = -1; // ya no hay nada que hacer ahí (lo hizo el jugador, etc.)
-            if (shift && w.plot < 0) { w.plot = pickPlot(role, crew, i); w.cycle = 0.0f; }
+            if (shift && w.plot < 0) {
+                w.plot = pickPlot(role, crew, i);
+                w.cycle = 0.0f;
+                if (w.plot >= 0) crewLog(w, i, species, role, "va a " + plotDescribe(w.plot));
+            }
+            w.idleLog -= dt;
+            if (w.idleLog <= 0.0f && species) { // sin tarea: se escribe por qué (como mucho cada 5 s, y solo si el motivo cambió)
+                w.idleLog = 5.0f;
+                if (role == FarmWork::Role::NONE) crewLog(w, i, species, role, "no trabaja: la especie no tiene habilidad de oficio (skill_id=" + std::to_string(species->skillId) + ")");
+                else if (shift && w.plot < 0) crewLog(w, i, species, role, idleReason(role));
+            }
             float tx = restX, tz = restZ;
             if (shift && w.plot >= 0) {
                 const Crops::Plot& plot = site(w.plot);
@@ -893,7 +949,11 @@ struct Scene {
             w.working = true;
             w.cycle += dt;
             if (species && w.cycle >= FarmWork::cycleSeconds(*species) * timeFactor(plot)) { // la mejora de la estación acorta cada trabajo
-                if (!performJob(role, w.plot, *species)) { w.blocked = w.plot; w.blockedFor = FarmWork::BLOCK_SECONDS; } // no pasó nada: lo intentará en otra parcela
+                const std::string before = plotDescribe(w.plot);
+                const bool changed = performJob(role, w.plot, *species);
+                if (visual) w.note.clear(); // en pantalla el resultado de cada trabajo se escribe; en la simulación de la ausencia solo si cambia (si no, cientos de líneas iguales)
+                crewLog(w, i, species, role, changed ? "hecho en " + plotDescribe(w.plot) : "SIN EFECTO en " + before + " -> ahora: " + plotDescribe(w.plot));
+                if (visual) w.note.clear();
                 w.last = w.plot;
                 w.plot = -1;
                 w.cycle = 0.0f;
@@ -1068,11 +1128,19 @@ struct Scene {
         const float nx = (std::clamp)(cx, x - half.x, x + half.x), nz = (std::clamp)(cz, z - half.y, z + half.y);
         return (nx - cx) * (nx - cx) + (nz - cz) * (nz - cz) < r * r;
     }
+    // Zona construible: un único rectángulo de casillas completas en el centro de la isla (el modo construcción dibuja una sola cuadrícula sobre ella).
+    struct BuildZone { float minX, maxX, minZ, maxZ; int cellsX, cellsZ; };
+    BuildZone buildZone() const {
+        const float cell = gridCell(), margin = Crops::Farm::HALF - 2.0f;
+        const int i0 = static_cast<int>(std::ceil((Crops::Farm::X - margin - gridOriginX()) / cell - 0.001f)), i1 = static_cast<int>(std::floor((Crops::Farm::X + margin - gridOriginX()) / cell + 0.001f));
+        const int j0 = static_cast<int>(std::ceil((Crops::Farm::Z - margin - gridOriginZ()) / cell - 0.001f)), j1 = static_cast<int>(std::floor((Crops::Farm::Z + margin - gridOriginZ()) / cell + 0.001f));
+        return { gridOriginX() + i0 * cell, gridOriginX() + i1 * cell, gridOriginZ() + j0 * cell, gridOriginZ() + j1 * cell, i1 - i0, j1 - j0 };
+    }
     // ¿Cabe la pieza con su centro (ya encajado) en x, z? Dentro de la isla, sin pisar el portal, la estación de la base, el jugador ni otra mesa ya construida.
     bool placeValid(const StationType& type, float yaw, float x, float z) const {
         const DirectX::XMFLOAT2 half = footprintHalf(type, yaw);
-        const float margin = Crops::Farm::HALF - 2.0f;
-        if (std::fabs(x - Crops::Farm::X) > margin - half.x || std::fabs(z - Crops::Farm::Z) > margin - half.y) return false;
+        const BuildZone zone = buildZone();
+        if (x - half.x < zone.minX - 0.01f || x + half.x > zone.maxX + 0.01f || z - half.y < zone.minZ - 0.01f || z + half.y > zone.maxZ + 0.01f) return false;
         if (overlapsCircle(x, z, half, Crops::Farm::X, Crops::Farm::Z, 2.4f)) return false; // el portal
         const DirectX::XMFLOAT3 st = stationPos();
         if (overlapsCircle(x, z, half, st.x, st.z, 1.8f)) return false;                       // la estación de la base

@@ -65,7 +65,8 @@ class SaveManager {
         j["player"]["badgeMask"] = data.badgeMask;
         json team = json::array();
         for (const SaveTeamMember& member : data.summary.team) team.push_back({ { "id", member.speciesId }, { "level", member.level }, { "shiny", member.shiny } });
-        j["summary"] = { { "team", team }, { "level", data.summary.playerLevel }, { "badges", data.summary.badges }, { "money", data.summary.money }, { "caught", data.summary.dexCaught } };
+        j["summary"] = { { "team", team }, { "level", data.summary.playerLevel }, { "badges", data.summary.badges }, { "money", data.summary.money }, { "caught", data.summary.dexCaught },
+                        { "seen", data.summary.dexSeen }, { "dexTotal", data.summary.dexTotal }, { "tables", data.summary.tables }, { "workers", data.summary.workers }, { "xp", data.summary.xp }, { "xpNext", data.summary.xpNext } };
 
         if (!JsonUtil::saveToFile(PathsUtil::saveSlotPath(slot), j)) return false;
         s_slots[slot] = { true, TimeUtil::formatLocal(now), data.summary, true };
@@ -142,6 +143,12 @@ class SaveManager {
             info.summary.badges = summary.value("badges", 0);
             info.summary.money = summary.value("money", 0);
             info.summary.dexCaught = summary.value("caught", 0);
+            info.summary.dexSeen = summary.value("seen", info.summary.dexCaught);
+            info.summary.dexTotal = summary.value("dexTotal", 0);
+            info.summary.tables = summary.value("tables", 0);
+            info.summary.workers = summary.value("workers", 0);
+            info.summary.xp = summary.value("xp", 0);
+            info.summary.xpNext = summary.value("xpNext", 0);
             if (summary.contains("team") && summary["team"].is_array()) {
                 for (const json& member : summary["team"]) info.summary.team.push_back({ member.value("id", 0), member.value("level", 1), member.value("shiny", false) });
             }

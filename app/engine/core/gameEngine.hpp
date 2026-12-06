@@ -87,6 +87,12 @@ class GameEngine {
         save.badges = m_scene.progress.badges();
         save.badgeMask = m_scene.progress.badgeMask();
         save.summary = { {}, save.playerLevel, save.badges, m_scene.inventory.money(), m_scene.storage.dexCount(PokemonStorage::DEX_CAUGHT) };
+        save.summary.dexSeen = m_scene.storage.dexCount(PokemonStorage::DEX_SEEN);
+        save.summary.dexTotal = static_cast<int>(m_data.species.size());
+        for (const Crops::Plot& plot : m_scene.plots) if (plot.built) ++save.summary.tables;
+        save.summary.workers = static_cast<int>(m_scene.storage.farm().size());
+        save.summary.xp = m_scene.progress.xp();
+        save.summary.xpNext = m_scene.progress.maxed() ? 0 : m_scene.progress.xpToNext();
         for (const OwnedPokemon& owned : m_scene.storage.team()) save.summary.team.push_back({ owned.speciesId, owned.level, owned.shiny });
         return save;
     }

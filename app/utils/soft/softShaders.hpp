@@ -60,18 +60,20 @@ namespace SoftShaders {
         return (a * (1 - ax) + b * ax) * (1 - ay) + (c * (1 - ax) + d * ax) * ay;
     }
 
-    inline float shadowFactor(const Env& e, V3 wpos, V3 n) {
+    inline float shadowFactor(const Env& e, V3 wpos, V3 n, float ndl) {
         const float* f = e.frame;
         const float sp[4] = { f[Frm::SHADOW_PARAMS], f[Frm::SHADOW_PARAMS + 1], f[Frm::SHADOW_PARAMS + 2], f[Frm::SHADOW_PARAMS + 3] };
         float lp[4];
-        mulRow(f + Frm::LIGHT_VP, wpos.x + n.x * sp[1], wpos.y + n.y * sp[1], wpos.z + n.z * sp[1], 1.0f, lp);
+        const float off = sp[1] * (1.0f + 3.0f * (1.0f - ndl)); // con luz rasante el desplazamiento por la normal crece
+        mulRow(f + Frm::LIGHT_VP, wpos.x + n.x * off, wpos.y + n.y * off, wpos.z + n.z * off, 1.0f, lp);
         const float u = lp[0] * 0.5f + 0.5f, v = lp[1] * -0.5f + 0.5f;
         const float depth = lp[2] - sp[2];
         if (u < 0.0f || u > 1.0f || v < 0.0f || v > 1.0f || lp[2] > 1.0f || !e.shadow) return 1.0f;
         float sum = 0.0f;
         for (int y = 0; y <= 1; ++y)
             for (int x = 0; x <= 1; ++x) sum += sampleShadow(*e.shadow, u + (x - 0.5f) * sp[0], v + (y - 0.5f) * sp[0], depth);
-        return sum * 0.25f;
+        const float edge = maxf(std::fabs(u * 2.0f - 1.0f), std::fabs(v * 2.0f - 1.0f));
+        return lerp(sum * 0.25f, 1.0f, smoothstep(0.80f, 1.0f, edge)); // la sombra se funde hacia el borde del mapa
     }
 
     inline V3 applyEnv(const Env& e, V3 color, V3 wpos) {
@@ -123,7 +125,7 @@ namespace SoftShaders {
         const V3 n = normalize({ in[0], in[1], in[2] });
         const V3 wpos = { in[3], in[4], in[5] };
         const float diffuse = saturate(dot(n, f3(f, Frm::LIGHT_DIR)));
-        const float lit = diffuse > 0.0f ? shadowFactor(e, wpos, n) : 0.0f;
+        const float lit = diffuse > 0.0f ? shadowFactor(e, wpos, n, diffuse) : 0.0f;
         const V3 ambient = lerp(f3(f, Frm::AMBIENT_GROUND), f3(f, Frm::AMBIENT_SKY), n.y * 0.5f + 0.5f);
         const V3 col = { in[6], in[7], in[8] };
         const V3 tint = f3(ob, Obj::TINT);
@@ -144,7 +146,7 @@ namespace SoftShaders {
         const V3 n = normalize({ in[0], in[1], in[2] });
         const V3 wpos = { in[3], in[4], in[5] };
         const float diffuse = saturate(dot(n, f3(f, Frm::LIGHT_DIR)));
-        const float lit = diffuse > 0.0f ? shadowFactor(e, wpos, n) : 0.0f;
+        const float lit = diffuse > 0.0f ? shadowFactor(e, wpos, n, diffuse) : 0.0f;
         const V3 ambient = lerp(f3(f, Frm::AMBIENT_GROUND), f3(f, Frm::AMBIENT_SKY), n.y * 0.5f + 0.5f);
         float t[3] = { 1, 1, 1 };
         if (e.texture) sampleTexture(e, in[6], in[7], t);
