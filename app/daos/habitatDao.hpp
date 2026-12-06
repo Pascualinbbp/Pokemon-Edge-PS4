@@ -71,8 +71,8 @@ class HabitatDao {
 
     std::vector<Weather> findWeathers() const {
         std::vector<Weather> weathers;
-        for (const auto& row : SqliteUtil::executeSelect("SELECT id, name, description FROM weather ORDER BY id;")) {
-            weathers.push_back({ DaoRow::integer(row, "id"), DaoRow::text(row, "name"), DaoRow::text(row, "description") });
+        for (const auto& row : SqliteUtil::executeSelect("SELECT id, name, description, type_id FROM weather ORDER BY id;")) {
+            weathers.push_back({ DaoRow::integer(row, "id"), DaoRow::text(row, "name"), DaoRow::text(row, "description"), DaoRow::integer(row, "type_id") > 0 ? DaoRow::integer(row, "type_id") : -1 });
         }
         return weathers;
     }

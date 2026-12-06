@@ -39,7 +39,6 @@ struct StationType {
     float reach = 1.9f;      // distancia a la que el jugador siembra en un hueco
     int gridW = 1, gridD = 1; // casillas que ocupa en la cuadrícula del modo construcción (ancho x fondo)
     int buildPrice = 0;      // construirla cuesta solo pokémonedas (las mejoras sí piden materiales)
-    std::vector<MaterialCost> buildCost;
     std::vector<StationLevel> levels;
     std::vector<StationOutput> outputs;
 

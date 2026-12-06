@@ -258,17 +258,17 @@ struct Scene {
         player.aiming = m_aiming || camera.aimBlend() > 0.05f; // el personaje deja de apuntar cuando la cámara ya casi ha vuelto
         InputState moveInput = input;
         if (fishing.hooked()) moveInput.crouch = moveInput.crouchHeld = false; // los botones de decidir (Liberar) no agachan
-        {   // las habilidades pasivas del jugador valen con el pokémon en el equipo (no hace falta que lo acompañe): Branquias da aire bajo el agua, Bioluminiscencia da luz
+        {   // reglas del motor por pokémon (columnas de la tabla pokemon): breathes_water da aire bajo el agua con él en el equipo; glows da luz con él fuera
             bool gills = false;
             for (const OwnedPokemon& member : storage.team()) {
                 const PokemonSpecies* species = m_data->speciesById(member.speciesId);
                 if (!species) continue;
-                gills = gills || m_data->hasEffect(*species, member.abilityId, Ability::Effect::WATER_BREATHING);
+                gills = gills || species->breathesWater;
             }
             player.breathesUnderwater = gills;
             const OwnedPokemon* out = storage.active();
             const PokemonSpecies* outSpecies = out ? m_data->speciesById(out->speciesId) : nullptr;
-            m_glows = out && outSpecies && companion.active() && !companion.changing() && !storage.fainted(*out) && m_data->hasEffect(*outSpecies, out->abilityId, Ability::Effect::BIOLUMINESCENCE);
+            m_glows = out && outSpecies && companion.active() && !companion.changing() && !storage.fainted(*out) && outSpecies->glows;
         }
         player.onCloud = habitats.cloudFloor(player.body.position.x, player.body.position.z, player.body.feet(), true);
         player.update(dt, moveInput, camera.yaw(), camera.lookAngle(), world);
@@ -562,6 +562,7 @@ struct Scene {
         s.habitatName = &m_data->habitats[habitat].name;
         s.weatherName = current ? &current->name : nullptr;
         s.weatherId = current ? current->id : 1;
+        m_data->worldWeatherId = s.weatherId;
     }
 
     // Temperatura, altura, aire, región y ayudas inferiores.
@@ -2130,9 +2131,9 @@ struct Scene {
                 const float d2 = (at.x - px) * (at.x - px) + (at.z - pz) * (at.z - pz);
                 if (d2 < bestBallD2) { bestBallD2 = d2; bestBall = id; }
             }
-            const float cx = StarterMachine::POSITION.x - px, cz = StarterMachine::POSITION.z - pz, near = starterMachine.deckRadius() + 1.3f;
+            const float cx = StarterMachine::POSITION.x - px, cz = StarterMachine::POSITION.z - pz, reachMachine = starterMachine.deckRadius() + 1.3f;
             if (bestBall >= 0 && bestBallD2 < best) { best = bestBallD2; m_interaction = { Interaction::STARTER, bestBall }; }
-            else if (cx * cx + cz * cz <= near * near && cx * cx + cz * cz < best) { best = cx * cx + cz * cz; m_interaction = { Interaction::STARTER, -1 }; }
+            else if (cx * cx + cz * cz <= reachMachine * reachMachine && cx * cx + cz * cz < best) { best = cx * cx + cz * cz; m_interaction = { Interaction::STARTER, -1 }; }
         }
         const float mx = machine.body.position.x - player.body.position.x, mz = machine.body.position.z - player.body.position.z;
         if (const float d2 = mx * mx + mz * mz; d2 <= machine.reach() * machine.reach() && d2 < best) {

@@ -16,10 +16,8 @@ class PokemonSpeciesDao {
             entry.description = DaoRow::text(row, "description");
             entry.skillId = DaoRow::integer(row, "skill_id");
             entry.skillLevel = DaoRow::integer(row, "skill_level");
-            entry.abilityId = DaoRow::integer(row, "ability_id") > 0 ? DaoRow::integer(row, "ability_id") : -1; // NULL = sin habilidad activa
             entry.generationId = DaoRow::integer(row, "generation_id");
             entry.rarityId = DaoRow::integer(row, "rarity_id");
-            entry.passiveId = DaoRow::integer(row, "passive_id") > 0 ? DaoRow::integer(row, "passive_id") : -1; // NULL = sin pasiva
             entry.types.push_back(DaoRow::integer(row, "type1_id"));
             if (DaoRow::integer(row, "type2_id") > 0) entry.types.push_back(DaoRow::integer(row, "type2_id"));
             entry.stats = { DaoRow::integer(row, "hp"), DaoRow::integer(row, "attack"), DaoRow::integer(row, "sp_attack"),
@@ -28,6 +26,10 @@ class PokemonSpeciesDao {
             entry.minLevel = DaoRow::integer(row, "min_level");
             entry.maxLevel = DaoRow::integer(row, "max_level");
             entry.swims = DaoRow::integer(row, "swims") != 0;
+            entry.floats = DaoRow::integer(row, "floats") != 0;
+            entry.flies = DaoRow::integer(row, "flies") != 0;
+            entry.breathesWater = DaoRow::integer(row, "breathes_water") != 0;
+            entry.glows = DaoRow::integer(row, "glows") != 0;
             entry.starter = DaoRow::integer(row, "starter") != 0;
             species.push_back(std::move(entry));
         }
@@ -39,7 +41,7 @@ class PokemonSpeciesDao {
     }
 
     private:
-    // Habilidades activas posibles de cada especie (tabla pokemon_ability).
+    // Habilidades posibles de cada especie (tabla pokemon_ability).
     static void loadAbilityPools(std::vector<PokemonSpecies>& species) {
         for (const auto& row : SqliteUtil::executeSelect("SELECT pokemon_id, ability_id FROM pokemon_ability ORDER BY pokemon_id, ability_id;")) {
             for (PokemonSpecies& entry : species) {
@@ -101,6 +103,6 @@ class PokemonSpeciesDao {
     }
 
     static constexpr const char* SELECT_POKEMON =
-        "SELECT id, name, description, skill_id, skill_level, ability_id, passive_id, type1_id, type2_id, "
-        "hp, attack, sp_attack, defense, sp_defense, speed, catch_rate, min_level, max_level, generation_id, rarity_id, starter, swims FROM pokemon ORDER BY id;";
+        "SELECT id, name, description, skill_id, skill_level, type1_id, type2_id, "
+        "hp, attack, sp_attack, defense, sp_defense, speed, catch_rate, min_level, max_level, generation_id, rarity_id, starter, swims, floats, flies, breathes_water, glows FROM pokemon ORDER BY id;";
 };

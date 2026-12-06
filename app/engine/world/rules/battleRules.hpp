@@ -58,7 +58,7 @@ namespace BattleRules {
         MoveRules::Slots moves = { -1, -1, -1, -1 };
         MoveRules::Slots pp = { 0, 0, 0, 0 };
         int lastMove = -1;     // hueco del último movimiento que usó (Oxidado)
-        int abilityId = -1, passiveId = -1, heldId = -1;
+        int abilityId = -1, heldId = -1;
         bool protecting = false;
         int protectStreak = 0;
         bool flinched = false;
@@ -96,7 +96,7 @@ namespace BattleRules {
         f.xp = owned.xp;
         if (!species) return f;
         f.name = species->name;
-        f.types = species->types;
+        f.types = data.typesFor(*species, owned.abilityId);
         const Nature* nature = data.nature(owned.natureId);
         f.maxHp = PokemonRules::maxHp(*species, owned.level, owned.ivs[0], owned.evs[0]);
         f.hp = owned.hp < 0 ? f.maxHp : (std::min)(owned.hp, f.maxHp);
@@ -106,7 +106,6 @@ namespace BattleRules {
         f.spDefense = StatRules::of(species->stats, 4, owned.level, owned.ivs[4], owned.evs[4], nature);
         f.speed = StatRules::of(species->stats, 5, owned.level, owned.ivs[5], owned.evs[5], nature);
         f.abilityId = data.abilityFor(*species, owned.abilityId);
-        f.passiveId = species->passiveId;
         f.heldId = owned.heldId;
         f.moves = owned.moves;
         for (int i = 0; i < MoveRules::MAX_KNOWN; ++i) {
@@ -123,10 +122,10 @@ namespace BattleRules {
         return s >= 0 ? (base + static_cast<float>(s)) / base : base / (base - static_cast<float>(s));
     }
 
-    // Las habilidades del combatiente (activa y pasiva), de mayor a menor prioridad.
+    // La habilidad del combatiente (una sola; devuelve lista por comodidad del resto del código).
     inline std::vector<const Ability*> abilitiesOf(const GameData& data, const Fighter& f) {
         std::vector<const Ability*> list;
-        for (const int id : { f.abilityId, f.passiveId }) if (const Ability* a = id >= 0 ? data.ability(id) : nullptr) list.push_back(a);
+        for (const int id : { f.abilityId }) if (const Ability* a = id >= 0 ? data.ability(id) : nullptr) list.push_back(a);
         std::stable_sort(list.begin(), list.end(), [](const Ability* a, const Ability* b) { return a->priority > b->priority; });
         return list;
     }
@@ -258,10 +257,6 @@ namespace BattleRules {
             if (a->effect == Ability::Effect::TYPE_BOOST && a->typeId == type && attacker.hpFraction() < a->hpBelow) value *= a->multiplier;
             if (a->spec.kind == EffectSpec::Kind::TAG_BOOST) for (const MoveTag& tag : data.moveTags) if (tag.name == a->spec.param && std::find(move.tags.begin(), move.tags.end(), tag.id) != move.tags.end()) value *= a->spec.multiplier;
             if (a->spec.kind == EffectSpec::Kind::WEAK_BOOST && static_cast<float>(move.power) <= a->spec.amount) value *= a->spec.multiplier;
-        }
-        for (const Ability* a : abilitiesOf(data, attacker)) { // Bioluminiscencia: más daño con los movimientos de luz (etiqueta "Luz")
-            if (a->effect != Ability::Effect::BIOLUMINESCENCE) continue;
-            for (const MoveTag& tag : data.moveTags) if (tag.name == "Luz" && std::find(move.tags.begin(), move.tags.end(), tag.id) != move.tags.end()) value *= a->multiplier;
         }
         if (!broken) for (const Ability* a : abilitiesOf(data, defender)) {
             if (a->spec.kind == EffectSpec::Kind::RESIST_SUPER && result.effectiveness > 1.0f) value *= a->spec.multiplier;

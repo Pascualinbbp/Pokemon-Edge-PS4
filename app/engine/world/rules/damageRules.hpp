@@ -28,7 +28,7 @@ namespace DamageRules {
     // Potenciación por habilidad de un tipo de ataque (1 si ninguna de las suyas lo potencia con esa vida).
     inline float abilityBoost(const GameData& data, const PokemonSpecies& attacker, int typeId, float hpFraction) {
         float boost = 1.0f;
-        for (const int id : { attacker.abilityId, attacker.passiveId }) {
+        for (const int id : { attacker.abilityId }) {
             const Ability* ability = id >= 0 ? data.ability(id) : nullptr;
             if (ability && ability->effect == Ability::Effect::TYPE_BOOST && ability->typeId == typeId && hpFraction < ability->hpBelow) boost *= ability->multiplier;
         }

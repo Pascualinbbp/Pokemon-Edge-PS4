@@ -1,8 +1,8 @@
 name: Build and Release PokemonEdge
 
 # Orquestador: al subir a main lanza los trabajos en el orden que necesitan.
-#   dependencias ─┬─> código de terceros ─┐
-#   base de datos ────────────────────────┴─> compilar y publicar
+#   dependencias ─> base de datos ─> código de terceros ─> compilar y publicar
+# Es una cadena estricta: cada trabajo espera a que termine el anterior.
 # Cada trabajo vive en su propio fichero (ci-*.yml) y se puede reejecutar o corregir por separado.
 on:
   push:
@@ -20,15 +20,16 @@ jobs:
     uses: ./.github/workflows/ci-dependencies.yml
 
   database:
+    needs: dependencies
     uses: ./.github/workflows/ci-database.yml
     secrets: inherit
 
   thirdparty:
-    needs: dependencies
+    needs: database
     uses: ./.github/workflows/ci-thirdparty.yml
 
   build:
-    needs: [ thirdparty, database ]
+    needs: thirdparty
     uses: ./.github/workflows/ci-build.yml
     secrets: inherit
     permissions:

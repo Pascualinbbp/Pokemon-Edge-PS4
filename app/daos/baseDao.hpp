@@ -60,9 +60,6 @@ class BaseDao {
             if (!type) continue;
             for (StationLevel& level : type->levels) if (level.level == DaoRow::integer(row, "level")) level.cost.push_back({ DaoRow::integer(row, "material_id"), DaoRow::integer(row, "quantity") });
         }
-        for (const auto& row : SqliteUtil::executeSelect("SELECT station_type_id, material_id, quantity FROM station_build_cost ORDER BY station_type_id, material_id;")) {
-            if (StationType* type = find(stations, DaoRow::integer(row, "station_type_id"))) type->buildCost.push_back({ DaoRow::integer(row, "material_id"), DaoRow::integer(row, "quantity") });
-        }
         for (const auto& row : SqliteUtil::executeSelect("SELECT station_type_id, node_id, min_level FROM station_output ORDER BY station_type_id, min_level, node_id;")) {
             if (StationType* type = find(stations, DaoRow::integer(row, "station_type_id"))) type->outputs.push_back({ DaoRow::integer(row, "node_id"), DaoRow::integer(row, "min_level") });
         }

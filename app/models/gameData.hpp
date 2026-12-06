@@ -88,22 +88,23 @@ struct GameData {
     const Rarity* rarity(int id) const { return find(rarities, id); }
     const Generation* generation(int id) const { return find(generations, id); }
     const Nature* nature(int id) const { return id <= 0 ? nullptr : find(natures, id); } // 0 = sin naturaleza (neutra)
-    // Deja las habilidades de cada especie como deben ser: la activa es obligatoria (y nunca una pasiva), la pasiva es opcional (y solo de las pasivas).
-    // Una activa con efecto de pasiva pasa al hueco de pasiva; una pasiva con efecto de activa, al de activa; la lista de activas posibles solo lleva activas.
+    // Deja la habilidad por defecto de cada especie dentro de su lista de posibles (la primera).
     void normalizeAbilities() {
         for (PokemonSpecies& s : species) {
-            const Ability* active = ability(s.abilityId);
-            const Ability* passive = ability(s.passiveId);
-            if (active && active->passiveKind()) { if (!passive) s.passiveId = active->id; s.abilityId = -1; }
-            if (passive && !passive->passiveKind()) { if (s.abilityId < 0 && !s.abilityPool.empty()) s.abilityId = passive->id; s.passiveId = -1; }
             std::vector<int> pool;
-            for (const int id : s.abilityPool) { const Ability* a = ability(id); if (a && !a->passiveKind() && std::find(pool.begin(), pool.end(), id) == pool.end()) pool.push_back(id); }
-            if (pool.empty() && s.abilityId >= 0) pool.push_back(s.abilityId);
+            for (const int id : s.abilityPool) if (ability(id) && std::find(pool.begin(), pool.end(), id) == pool.end()) pool.push_back(id);
             s.abilityPool = pool;
-            if (!pool.empty() && (s.abilityId < 0 || std::find(pool.begin(), pool.end(), s.abilityId) == pool.end())) s.abilityId = pool.front();
+            s.abilityId = pool.empty() ? -1 : pool.front();
         }
     }
-    // Habilidad activa de un ejemplar: la que tiene si es de las de su especie; si no, una al azar de las posibles.
+    // Tipos con los que combate un ejemplar: los de su especie, o el del clima si su habilidad es de tipo-por-clima (Castform).
+    std::vector<int> typesFor(const PokemonSpecies& s, int ownedAbilityId) const {
+        const Ability* a = ability(abilityFor(s, ownedAbilityId));
+        if (a && a->weatherType()) if (const Weather* w = weather(worldWeatherId)) if (w->typeId > 0) return { w->typeId };
+        return s.types;
+    }
+    mutable int worldWeatherId = 1; // clima actual del mundo (lo fija la escena cada frame)
+    // Habilidad de un ejemplar: la que tiene si es de las de su especie; si no, una al azar de las posibles.
     int abilityFor(const PokemonSpecies& s, int chosen) const {
         if (chosen >= 0 && std::find(s.abilityPool.begin(), s.abilityPool.end(), chosen) != s.abilityPool.end()) return chosen;
         if (s.abilityPool.empty()) return s.abilityId;
@@ -194,25 +195,8 @@ struct GameData {
         return entry.kind == RewardEntry::Kind::ITEM ? item(entry.targetId) : entry.kind == RewardEntry::Kind::MATERIAL ? materialItem(entry.targetId) : nullptr;
     }
 
-    // ¿Alguna de sus habilidades lo hace levitar?
-    bool levitates(const PokemonSpecies& species) const {
-        const Ability* active = ability(species.abilityId);
-        const Ability* passive = ability(species.passiveId);
-        return (active && active->floats()) || (passive && passive->floats());
-    }
-
-    // ¿Alguna de sus habilidades le permite respirar bajo el agua (y dar aire al jugador)?
-    bool breathesUnderwater(const PokemonSpecies& species) const {
-        const Ability* active = ability(species.abilityId);
-        const Ability* passive = ability(species.passiveId);
-        return (active && active->breathesWater()) || (passive && passive->breathesWater());
-    }
-
-    // ¿Alguna de sus habilidades (la de especie, o la activa de ese ejemplar) tiene ese efecto?
-    bool hasEffect(const PokemonSpecies& species, int ownedAbilityId, Ability::Effect effect) const {
-        for (const int id : { species.abilityId, species.passiveId, ownedAbilityId }) if (const Ability* a = id >= 0 ? ability(id) : nullptr) if (a->effect == effect) return true;
-        return false;
-    }
+    // Reglas del mundo comunes a todos los pokémon (columnas de la tabla pokemon): se muestran levitando si flotan o vuelan.
+    bool levitates(const PokemonSpecies& species) const { return species.floats || species.flies; }
 
     // La herramienta que representa un objeto (nullptr si no es una herramienta).
     const Tool* toolOf(const Item& item) const { return item.category == ItemCategory::TOOL ? tool(item.refId) : nullptr; }

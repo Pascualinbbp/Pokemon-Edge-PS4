@@ -203,6 +203,8 @@ class Renderer3D {
 
     std::vector<Chunk> m_terrain; // relieve coloreado según hábitat, altura y pendiente; se rehace cuando cambia el mapa
     std::vector<Chunk> m_water;   // superficie del agua (mar, ríos, lagos, charcas, cascadas)
+    mutable bool m_inCave = false;                       // la cámara está bajo tierra: el mapa de sombras solo usa objetos de esa capa
+    static constexpr float kCaveCeiling = 8.0f, kCaveFloorBelow = 14.0f; // margen de capa sobre/bajo la cámara
     std::vector<Chunk> m_cave;    // galerías de cuevas y minas
     std::vector<Chunk> m_caveWater; // agua subterránea
     float m_clock = 0.0f;           // tiempo de la escena que se está dibujando (animaciones de adorno)

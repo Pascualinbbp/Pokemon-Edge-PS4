@@ -626,9 +626,7 @@ namespace PokemonComponent {
             if (embedded) { ImGui::Dummy(ImVec2(0.0f, 0.0f)); return; }
             ImGui::SetCursorScreenPos(ImVec2(left, pos.y + size.y - bottomHeight));
             worldSkillLine(dl, data, *species, !compact);
-            abilityLine(dl, data.ability(owned.abilityId >= 0 ? owned.abilityId : species->abilityId), "Activa", IM_COL32(190, 80, 60, 255), !compact);
-            if (species->passiveId >= 0) abilityLine(dl, data.ability(species->passiveId), "Pasiva", IM_COL32(130, 80, 190, 255), !compact);
-            else abilityLine(dl, nullptr, "Pasiva", IM_COL32(90, 90, 100, 255), !compact);
+            abilityLine(dl, data.ability(owned.abilityId >= 0 ? owned.abilityId : species->abilityId), "Habilidad", IM_COL32(190, 80, 60, 255), !compact);
             if (!message.empty()) {
                 ImGui::PushStyleColor(ImGuiCol_Text, GuiStyle::SUCCESS);
                 ImGui::TextUnformatted(message.c_str());
@@ -769,10 +767,11 @@ namespace PokemonComponent {
             ImGui::PopStyleColor();
             {
                 const Ability* active = data.ability(owned.abilityId >= 0 ? owned.abilityId : species->abilityId);
-                const Ability* passive = species->passiveId >= 0 ? data.ability(species->passiveId) : nullptr;
                 const float ay = card.y + topH - 30.0f, cx = card.x + leftW * 0.5f;
-                std::string a = active ? (passive ? "Habilidad activa: " : "Habilidad: ") + active->name : std::string();
-                std::string b = passive ? (active ? "Habilidad pasiva: " : "Habilidad: ") + passive->name : std::string();
+                std::string a = active ? "Habilidad: " + active->name : std::string();
+                std::string b;
+                for (const auto& trait : { std::make_pair(species->flies, "Vuela"), std::make_pair(species->floats, "Levita"), std::make_pair(species->breathesWater, "Respira bajo el agua"), std::make_pair(species->glows, "Brilla") })
+                    if (trait.first) b += (b.empty() ? "" : " · ") + std::string(trait.second);
                 const float wa = a.empty() ? 0.0f : GuiCards::textWidth(a.c_str(), 0.95f), wb = b.empty() ? 0.0f : GuiCards::textWidth(b.c_str(), 0.95f), gap = !a.empty() && !b.empty() ? 30.0f : 0.0f;
                 const float fit = (std::min)(1.0f, (leftW - 24.0f) / (std::max)(1.0f, wa + wb + gap));
                 float x = cx - (wa + wb + gap) * fit * 0.5f;

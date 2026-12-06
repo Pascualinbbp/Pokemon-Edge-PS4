@@ -72,3 +72,10 @@ Los modelos de las herramientas llevan el nivel en el nombre (`items/herramienta
 - Todo pokémon tiene una habilidad activa (`pokemon.ability_id`, obligatoria); la pasiva (`pokemon.passive_id`) es opcional y nunca puede ser activa.
 - `pokemon_ability (pokemon_id, ability_id)`: activas posibles de la especie; cada ejemplar sale con una y la conserva (la misma especie puede tener distintas).
 - Ternura (id 11, efecto 132): al entrar baja un nivel el ataque especial de los rivales.
+
+## Cambios v76
+- Una sola habilidad por pokémon: `pokemon_ability` (pokemon_id, ability_id) lista las posibles; `pokemon.ability_id` y `pokemon.passive_id` ya no existen.
+- Reglas del motor por especie (iguales para todos): `pokemon.floats`, `flies`, `breathes_water`, `glows`, `swims` (0/1).
+- `weather.type_id`: tipo que adopta un pokémon con una habilidad de efecto `WEATHER_TYPE` (Castform, habilidad Pronóstico).
+- Estadísticas base: 320/440/560 (3 fases), 380/560 (2 fases), 560 (sin evolución).
+- Eliminada `station_build_cost` (sin uso).

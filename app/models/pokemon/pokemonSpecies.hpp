@@ -47,9 +47,8 @@ struct PokemonSpecies {
     std::string description;
     int skillId = -1;       // habilidad del mundo (talar, picar, regar...)
     int skillLevel = 1;     // y su nivel
-    int abilityId = -1;     // habilidad activa por defecto (la primera de su lista)
-    std::vector<int> abilityPool; // habilidades activas que puede tener un ejemplar (tabla pokemon_ability); cada uno sale con una de ellas
-    int passiveId = -1;     // habilidad pasiva (-1 = no tiene)
+    int abilityId = -1;     // habilidad por defecto (la primera de su lista)
+    std::vector<int> abilityPool; // habilidades que puede tener un ejemplar (tabla pokemon_ability); cada uno sale con una sola de ellas
     std::vector<int> types; // uno o dos id de la tabla type
     BaseStats stats;
     SpawnProfile spawn;       // en qué hábitats y con qué condiciones aparece salvaje
@@ -62,6 +61,10 @@ struct PokemonSpecies {
     int rarityId = -1;        // rareza (tabla rarity)
     std::vector<Evolution> evolutions; // vacío = no evoluciona
     bool swims = false;       // acuático: solo aparece donde hay agua y se mueve por ella
+    bool floats = false;      // levita sobre el suelo (regla del motor, no habilidad)
+    bool flies = false;       // vuela
+    bool breathesWater = false; // respira bajo el agua: con él en el equipo el jugador lleva una burbuja de aire
+    bool glows = false;       // brilla en la oscuridad: con él fuera de la bola el jugador ve de noche y en cuevas
     bool starter = false;     // se puede elegir como pokémon inicial
 
     // Evolución por nivel que corresponde a 'level'; si hay varias posibles, elige una según 'roll' (0..1). nullptr si no toca.

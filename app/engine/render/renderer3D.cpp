@@ -129,7 +129,6 @@ namespace {
         // con comparación por hardware: el borde de la sombra (y la penumbra de una sombra tapada a medias) es suave.
         // 'ndl' = coseno entre la normal y la luz: con luz rasante el desplazamiento por la normal crece (si no, rayas y goteo de luz en el suelo y los troncos).
         float Shadow(float3 wpos, float3 n, float ndl) {
-            if (ShadowParams.w > 0.5f) return 1.0f; // bajo tierra no hay sol: ni se dibuja el mapa ni las sombras de la superficie se cuelan en las cuevas
             float4 lp = mul(float4(wpos + n * ShadowParams.y * (1.0f + 3.0f * (1.0f - ndl)), 1.0f), LightViewProj);
             float2 uv = lp.xy * float2(0.5f, -0.5f) + 0.5f;
             float depth = lp.z - ShadowParams.z;
@@ -2392,6 +2391,10 @@ void Renderer3D::drawAll(ID3D11DeviceContext* context, CXMMATRIX viewProj, bool 
     for (const Draw& draw : m_draws) {
         if (draw.kind == DrawKind::GLOW) continue;
         if (shadowPass ? !draw.castsShadow : !draw.visible) continue;
+        if (shadowPass) { // cada capa tiene sus sombras: en una cueva solo proyectan los objetos de la cueva, y en la superficie no los que están bajo tierra
+            const float y = draw.world._42;
+            if (m_inCave ? y > m_eye.y + kCaveCeiling : y < m_eye.y - kCaveFloorBelow) continue;
+        }
         if (draw.sphere.w >= 0.0f && !frustum.sees({ draw.sphere.x, draw.sphere.y, draw.sphere.z }, draw.sphere.w)) { ++m_cullCount; continue; }
         if (!shadowPass) {
             if (draw.kind != bound) {
@@ -2500,6 +2503,7 @@ void Renderer3D::drawWater(ID3D11DeviceContext* context, CXMMATRIX viewProj) con
 }
 
 void Renderer3D::updateFrame(ID3D11DeviceContext* context, const DayCycle::Lighting& light, CXMMATRIX view, CXMMATRIX lightViewProj, const Environment& env) {
+    m_inCave = env.darkness > 0.5f;
     XMMATRIX viewRotation = view;
     viewRotation.r[3] = g_XMIdentityR3; // el cielo no se mueve con la posición de la cámara
     const XMMATRIX inverse = XMMatrixInverse(nullptr, viewRotation * XMLoadFloat4x4(&m_proj));
@@ -2516,7 +2520,7 @@ void Renderer3D::updateFrame(ID3D11DeviceContext* context, const DayCycle::Light
     fc.skyZenith = { light.skyZenith.x, light.skyZenith.y, light.skyZenith.z, 0.0f };
     fc.skyHorizon = { light.skyHorizon.x, light.skyHorizon.y, light.skyHorizon.z, 0.0f };
     fc.skyParams = { light.starVisibility, light.warm, light.angle, light.time };
-    fc.shadowParams = { 1.0f / static_cast<float>(kShadowMapSize), kShadowNormalOffset, kShadowDepthBias, env.darkness > 0.5f ? 1.0f : 0.0f }; // w = 1: bajo tierra no hay sombras
+    fc.shadowParams = { 1.0f / static_cast<float>(kShadowMapSize), kShadowNormalOffset, kShadowDepthBias, 0.0f };
     fc.cameraPos = { env.eye.x, env.eye.y, env.eye.z, env.tide };
     const float day = (std::min)(1.0f, 0.25f + light.ambientSky.y * 1.2f); // el agua turbia y la niebla se oscurecen de noche
     const XMFLOAT3 fog = env.underwater ? XMFLOAT3{ 0.04f * day, 0.22f * day, 0.36f * day } : XMFLOAT3{ light.skyHorizon.x, light.skyHorizon.y, light.skyHorizon.z };
@@ -2607,7 +2611,7 @@ void Renderer3D::render(ID3D11DeviceContext* context, const Scene& scene, int wi
 
     CrashUtil::stage("dibujo: sombras");
     // 1. Mapa de sombras: la luz activa (sol o luna) ve todos los objetos cercanos.
-    if (env.darkness <= 0.5f) renderShadowMap(context, lightMatrix); // bajo tierra se ahorra el pase entero
+    renderShadowMap(context, lightMatrix);
     const auto perfShadow = PerfClock::now();
     const long long shadowDraws = m_drawCount, shadowTris = m_triCount;
     m_drawCount = m_triCount = 0;

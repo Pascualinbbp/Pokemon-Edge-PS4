@@ -1,6 +1,6 @@
 name: Código de terceros
 
-# Compila SQLite e ImGui una sola vez y lo guarda en caché: solo se recompila si cambian sus ficheros descargados o las opciones de compilación.
+# Compila SQLite e ImGui (sin funciones de hora de ImGui: la consola no tiene localtime_r) una sola vez y lo guarda en caché: solo se recompila si cambian sus ficheros descargados o las opciones de compilación.
 on:
   workflow_call:
 
@@ -37,7 +37,7 @@ jobs:
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
           TC="$OO_PS4_TOOLCHAIN"
-          CFLAGS="--target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -c -O2 -w -D__ORBIS__ -isysroot $TC -isystem $TC/include"
+          CFLAGS="--target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -c -O2 -w -D__ORBIS__ -DIMGUI_DISABLE_TIME_FUNCTIONS -isysroot $TC -isystem $TC/include"
           mkdir -p build/tp
           for f in $(find app/utils/imgui -name '*.cpp'); do
             clang++ $CFLAGS -std=c++17 -isystem $TC/include/c++/v1 -I . -include app/utils/core/imguiAssert.hpp -I app/utils/imgui -o "build/tp/$(echo $f | tr / _).o" $f || exit 1
