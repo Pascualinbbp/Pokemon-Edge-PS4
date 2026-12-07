@@ -1533,6 +1533,7 @@ struct Scene {
         if (index < 0) return false;
         target.setSpecies(index, m_data->species[index].id, PokemonRules::rollLevel(m_data->species[index]), PokemonRules::rollShiny());
         target.setSwims(m_data->species[index].swims);
+        target.setMotion(m_data->species[index].floats, m_data->species[index].flies);
         return perchOnTree(target, m_data->species[index].name);
     }
 
