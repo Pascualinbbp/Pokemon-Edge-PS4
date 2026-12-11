@@ -27,6 +27,7 @@ namespace HudComponent {
             { "¡HAS OBTENIDO!",             IM_COL32(255, 215, 70, 255) },
             { "¡SUBES DE NIVEL!",           IM_COL32(120, 220, 255, 255) },
             { "¡TE HAS DESMAYADO!",         IM_COL32(235, 70, 60, 255) },
+            { "INFORMACIÓN",                IM_COL32(140, 200, 255, 255) }, // avisos que no dan nada: solo informan
         };
 
         // Color según la probabilidad de captura: verde muy alta, amarillo buena, naranja dudosa, rojo muy baja.

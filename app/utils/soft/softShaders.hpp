@@ -196,7 +196,7 @@ namespace SoftShaders {
 
         const float stars = sp[0] * smoothstep(0.0f, 0.15f, dir.y);
         if (stars > 0.01f) {
-            const V2 uv = V2{ std::atan2(dir.y, dir.x) + sp[2], std::asin(clampf(dir.z, -1.0f, 1.0f)) } * 70.0f;
+            const V2 uv = V2{ atan2f(dir.y, dir.x) + sp[2], asinf(clampf(dir.z, -1.0f, 1.0f)) } * 70.0f;
             const V2 cell = floor2(uv);
             const V2 fr = frac(uv) - V2{ 0.5f, 0.5f };
             const float h = hash21(cell);
@@ -269,7 +269,7 @@ namespace SoftShaders {
     }
     inline V2 causticPoint(V2 cell, float t) {
         const V2 h = { lavaHash(cell), lavaHash(cell + 17.31f) };
-        return { 0.5f + 0.38f * std::sin(t * 0.55f + 6.2831f * h.x), 0.5f + 0.38f * std::sin(t * 0.55f + 6.2831f * h.y) };
+        return { 0.5f + 0.38f * sinf(t * 0.55f + 6.2831f * h.x), 0.5f + 0.38f * sinf(t * 0.55f + 6.2831f * h.y) };
     }
     inline float caustic(V2 p, float t) {
         const V2 i = floor2(p), fr = frac(p);
@@ -357,7 +357,7 @@ namespace SoftShaders {
         color = lerp(color, V3{ 0.95f, 0.98f, 1.0f }, saturate(foam) * 0.85f);
         alpha = saturate(alpha + foam * 0.5f + fres * 0.25f);
         if (!(k > 3.5f && k < 4.5f)) {
-            const V2 cp = pxz * (cloud ? 0.18f : 0.32f) + V2{ std::sin(t * 0.21f + pxz.y * 0.05f), std::cos(t * 0.17f + pxz.x * 0.05f) } * 0.6f;
+            const V2 cp = pxz * (cloud ? 0.18f : 0.32f) + V2{ sinf(t * 0.21f + pxz.y * 0.05f), cosf(t * 0.17f + pxz.x * 0.05f) } * 0.6f;
             const float ln = caustic(cp, t) * 0.7f + caustic(cp * 1.9f + 3.7f, t * 1.3f) * 0.3f;
             const float shine = saturate(dot(n, lightDir)) * 0.5f + 0.5f;
             const float k2 = ln * (cloud ? 0.25f : 0.5f) * shine * (1.0f - 0.5f * saturate(fres));

@@ -104,6 +104,13 @@ class Battle {
         if (f.status == Status::RUSTED && f.lastMove == move) for (int i = 0; i < MoveRules::MAX_KNOWN; ++i) if (i != move && f.moves[static_cast<size_t>(i)] >= 0 && f.pp[static_cast<size_t>(i)] > 0) return false;
         return true;
     }
+    // Movimiento de carga a medias: el pokémon no elige, repite el movimiento sobre el mismo objetivo.
+    bool charging(int slot) const { return inField(slot) && fighter(slot).charging >= 0 && fighter(slot).moves[static_cast<size_t>(fighter(slot).charging)] >= 0; }
+    Action forcedAction(int slot, const Action& wanted) const {
+        if (!charging(slot)) return wanted;
+        Action a; a.kind = Action::Kind::MOVE; a.index = fighter(slot).charging; a.target = fighter(slot).chargeTarget;
+        return a;
+    }
     // Un enraizado no puede retirarse del campo.
     bool canSwitchOut(int slot) const { return inField(slot) && fighter(slot).status != Status::ROOTED; }
     Weather weather() const { return m_weather; }
@@ -163,8 +170,11 @@ class Battle {
         const std::vector<int> mine = playerSlots();
         if (actions.size() != mine.size() || mine.empty()) return false;
         int reserved = -1;
+        std::vector<Action> fixed = actions;
+        for (size_t i = 0; i < mine.size(); ++i) fixed[i] = forcedAction(mine[i], actions[i]);
         for (size_t i = 0; i < mine.size(); ++i) {
-            const Action& a = actions[i];
+            const Action& a = fixed[i];
+            if (charging(mine[i])) continue;
             if (a.kind == Action::Kind::MOVE && !mustStruggle(mine[i]) && !canUse(mine[i], a.index)) return false;
             if (a.kind == Action::Kind::SWITCH) {
                 if (!canSwitchTo(a.index, reserved) || !canSwitchOut(mine[i])) return false;
@@ -172,7 +182,7 @@ class Battle {
             }
         }
         std::vector<Order> order;
-        for (size_t i = 0; i < mine.size(); ++i) order.push_back({ mine[i], m_active[mine[i]], actions[i] });
+        for (size_t i = 0; i < mine.size(); ++i) order.push_back({ mine[i], m_active[mine[i]], fixed[i] });
         for (const int slot : foeSlots()) order.push_back({ slot, m_active[slot], chooseFoe(slot) });
         for (Order& o : order) o.claw = quickClaw(o.slot); // se tira una sola vez por pokémon (un comparador no puede ser aleatorio)
         std::sort(order.begin(), order.end(), [&](const Order& a, const Order& b) { return before(a, b); });
@@ -444,6 +454,7 @@ class Battle {
         const Fighter& me = cur(slot);
         const std::vector<int> targets = aliveSlots(0);
         Action best; best.kind = Action::Kind::MOVE; best.index = 0;
+        if (charging(slot)) return forcedAction(slot, best);
         if (targets.empty()) return best;
         best.target = targets.front();
         if (!me.usable()) { best.target = targets[static_cast<size_t>(RandomUtil::integer(0, static_cast<int>(targets.size()) - 1))]; return best; }
@@ -526,13 +537,15 @@ class Battle {
         Fighter& me = cur(slot);
         const BattleRules::Damage d = BattleRules::damage(*m_data, me, me, move, false, 0.5f, effectiveWeather());
         me.hp = (std::max)(0, me.hp - d.amount);
-        say(who(me, slot) + " está confundido: ¡se hirió a sí mismo!", slot, -1, true, slot);
+        say(who(me, slot) + " está confundido: ¡se hirió a sí mismo!", -1, -1, true, slot); // sin atacante: no hace la embestida del ataque, solo se sacude por el golpe
         faintCheck(slot);
     }
 
     void act(int slot, int moveSlot, int targetSlot) {
         CRASH_SCOPE();
         Fighter& me = cur(slot);
+        const int wasCharging = me.charging; // si algo le impide moverse, la carga se pierde
+        me.charging = -1;
         if (me.flinched) { say(who(me, slot) + " se amedrentó y no pudo moverse."); me.flinched = false; fireTrigger(slot, Ability::Trigger::ON_FLINCH, -1); return; }
         if (me.status == Status::FROZEN) {
             if (chance(BattleRules::FREEZE_THAW)) { me.status = Status::NONE; say(who(me, slot) + " se descongeló."); }
@@ -546,11 +559,17 @@ class Battle {
         const Move& move = *chosen;
         if (me.status == Status::DESTABILIZED && !move.damaging()) { say(who(me, slot) + " está desestabilizado: no puede usar movimientos de estado."); return; }
         const std::vector<int> targets = targetsOf(slot, move, targetSlot);
-        if (!struggling) {
+        const bool releasing = !struggling && wasCharging == moveSlot && move.charges;
+        if (!struggling && !releasing) {
             int cost = me.status == Status::RUSTED ? 2 : 1; // oxidado: cada movimiento cuesta el doble de PP
             for (const int other : targets) if (other != slot && sideOf(other) != sideOf(slot) && inField(other)) if (const Ability* a = BattleRules::abilityOfKind(*m_data, cur(other), EffectSpec::Kind::PP_DRAIN, BattleRules::breaks(*m_data, me))) cost += static_cast<int>(a->spec.amount);
             me.pp[static_cast<size_t>(moveSlot)] = (std::max)(0, me.pp[static_cast<size_t>(moveSlot)] - cost);
             me.lastMove = moveSlot;
+        }
+        if (!struggling && move.charges && !releasing && effectiveWeather() != Weather::SUN) { // turno de carga
+            me.charging = moveSlot; me.chargeTarget = targetSlot;
+            say(who(me, slot) + " absorbe luz solar...", slot, -1, false, -1);
+            return;
         }
         if (me.status == Status::STUNNED) { // aturdido: cada movimiento le hace daño de retroceso
             me.hp = (std::max)(0, me.hp - (std::max)(1, me.maxHp / BattleRules::RECOIL_STATUS_DIVISOR));

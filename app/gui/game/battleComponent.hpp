@@ -382,6 +382,7 @@ namespace BattleComponent {
             const std::vector<int> foes = battle->foeSlots();
             const int firstFoe = foes.empty() ? -1 : foes.front();
             if (forced) s.menu = Menu::TEAM;
+            if (!forced && battle->charging(slot)) { commit(battle->forcedAction(slot, Battle::Action{})); ImGui::Dummy(ImVec2(0.0f, 0.0f)); return; } // carga a medias: el movimiento ya está fijado
             if (s.menu != Menu::MOVES) s.infoMove = -1;
             CRASH_AT();
             const float backY = menuBottom - 30.0f;

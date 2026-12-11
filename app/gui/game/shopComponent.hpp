@@ -209,6 +209,7 @@ namespace ShopComponent {
             const int total = s.quantity * unit;
             std::snprintf(line, sizeof(line), "Total: %d pokémonedas", total);
             const bool enough = s.selling || total <= inventory.money();
+            if (!s.selling) { const std::string gift = engine.shopGiftText(item->id, s.quantity); if (!gift.empty()) GuiCards::text(dl, ImVec2(d.x + 30.0f, d.y + 214.0f), IM_COL32(150, 235, 255, 255), gift.c_str(), 0.9f); }
             GuiCards::text(dl, ImVec2(d.x + 30.0f, d.y + 190.0f), enough ? IM_COL32(255, 215, 90, 255) : IM_COL32(250, 120, 110, 255), line, 1.0f);
             ImGui::SetCursorScreenPos(ImVec2(d.x + 30.0f, d.y + dh - 60.0f));
             const bool confirmed = GuiCards::button("##confirm", s.selling ? "VENDER" : "COMPRAR", ImVec2(220.0f, 42.0f), limit > 0 && enough, s.selling ? IM_COL32(190, 120, 30, 255) : IM_COL32(60, 150, 90, 255)) || (ImGui::IsKeyPressed(ImGuiKey_Enter, false) && limit > 0 && enough);

@@ -25,7 +25,7 @@
 // Todo se calcula una vez en mallas (Physics::Heightfield) que la física, el render y el minimapa consultan.
 class HabitatMap {
     public:
-    enum Water : uint8_t { DRY = 0, SEA, RIVER, UPPER_RIVER, LAKE, UPPER_LAKE, POND, CASCADE, CLOUD, LAVA, HOT, WATER_KINDS };
+    enum Water : uint8_t { DRY = 0, SEA, RIVER, UPPER_RIVER, LAKE, UPPER_LAKE, POND, CASCADE, CLOUD, LAVA, HOT, GEYSER, WATER_KINDS };
     // Capa del mapa: lo que hay bajo tierra (cuevas y minas), la superficie y la isla del cielo.
     enum Layer : int { UNDERGROUND = 0, SURFACE, SKY, LAYERS };
 
@@ -387,6 +387,7 @@ class HabitatMap {
                 case HabitatPlacement::SKY_SEA: m_waterHabitat[CLOUD] = h; break;
                 case HabitatPlacement::LAVA: m_waterHabitat[LAVA] = h; break;
                 case HabitatPlacement::HOT_SPRING: m_waterHabitat[HOT] = h; break;
+                case HabitatPlacement::GEYSER: m_waterHabitat[GEYSER] = h; break; // el lago del géiser es su propio hábitat, distinto de las aguas termales
                 case HabitatPlacement::VENT: m_ventHabitat = h; break;
                 case HabitatPlacement::VOLCANIC_ROCK: m_rockHabitat = h; break;
                 case HabitatPlacement::HALL: m_hallHabitats.push_back(h); break;
@@ -1342,7 +1343,7 @@ class HabitatMap {
                     zone.habitat = h; zone.x = x; zone.z = z; zone.radius = lake; zone.altitude = h0;
                     for (float& phase : zone.lobe) phase = between(0.0f, 6.2831853f);
                     addOverlay(zone, HabitatPlacement::GEYSER);
-                    carveBasin(x, z, pool, GEYSER_DEPTH, h0 - 0.25f, HOT, h0, 0.2f, 0.05f); // lago profundo de agua hirviente
+                    carveBasin(x, z, pool, GEYSER_DEPTH, h0 - 0.25f, GEYSER, h0, 0.2f, 0.05f); // lago profundo de agua hirviente
                     m_springs.push_back({ x, z, lake });
                     Physics::World::Geyser geyser;
                     const float size = (pool - GEYSER_MIN_BASIN) / (GEYSER_MAX_BASIN - GEYSER_MIN_BASIN); // los lagos grandes lanzan chorros más altos
@@ -1526,8 +1527,8 @@ class HabitatMap {
                 if (m_kind[index] != DRY && g < m_level[index]) {
                     m_surface.at(col, row) = m_level[index];
                     m_lava.at(col, row) = m_kind[index] == LAVA ? 1.0f : 0.0f;
-                    m_hot.at(col, row) = m_kind[index] == HOT ? 1.0f : 0.0f;
-                    if (m_kind[index] == LAKE || m_kind[index] == UPPER_LAKE || m_kind[index] == POND || m_kind[index] == HOT) m_flowX.at(col, row) = m_flowZ.at(col, row) = 0.0f; // agua quieta: solo la mueve el viento
+                    m_hot.at(col, row) = (m_kind[index] == HOT || m_kind[index] == GEYSER) ? 1.0f : 0.0f;
+                    if (m_kind[index] == LAKE || m_kind[index] == UPPER_LAKE || m_kind[index] == POND || m_kind[index] == HOT || m_kind[index] == GEYSER) m_flowX.at(col, row) = m_flowZ.at(col, row) = 0.0f; // agua quieta: solo la mueve el viento
                 } else {
                     m_kind[index] = DRY;
                     m_flowX.at(col, row) = m_flowZ.at(col, row) = 0.0f;

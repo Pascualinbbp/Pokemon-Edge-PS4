@@ -39,6 +39,7 @@ struct Move {
     // Alcance (etiquetas del movimiento): NORMAL = un rival (o él mismo si es propio), ALL_OTHERS = todos los demás del campo ("Todos los demás"), FOES = los dos rivales ("Ambos rivales"), ANY = el que se elija, aliado o él mismo incluidos ("Cualquier objetivo").
     enum class Scope { NORMAL, ALL_OTHERS, FOES, ANY };
     Scope scope = Scope::NORMAL;
+    bool charges = false;          // etiqueta "Carga": un turno carga y el siguiente golpea
     bool contact = false;          // etiqueta "Contacto"
     std::vector<int> learnTags;    // si no está vacía, solo lo aprenden los pokémon con alguna de estas etiquetas (sea cual sea su tipo)
 

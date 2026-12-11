@@ -44,6 +44,7 @@ class MoveDao {
             move->tagNames.push_back(tag->name);
             move->priority += tag->priority;
             if (tag->name == "Contacto") move->contact = true;
+            if (tag->name == "Carga") move->charges = true;
             if (tag->name == "Todos los demás") move->scope = Move::Scope::ALL_OTHERS;
             else if (tag->name == "Ambos rivales") move->scope = Move::Scope::FOES;
             else if (tag->name == "Cualquier objetivo") move->scope = Move::Scope::ANY;

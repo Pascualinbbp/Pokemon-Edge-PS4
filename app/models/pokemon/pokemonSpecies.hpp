@@ -63,6 +63,8 @@ struct PokemonSpecies {
     bool swims = false;       // acuático: solo aparece donde hay agua y se mueve por ella
     bool floats = false;      // levita sobre el suelo (regla del motor, no habilidad)
     bool flies = false;       // vuela
+    bool skates = false;      // camina sobre la superficie del agua (como un zapatero): no se hunde ni bucea
+    bool glides = false;      // planea: no despega, pero al caer o tirarse desde lo alto baja planeando
     bool breathesWater = false; // respira bajo el agua: con él en el equipo el jugador lleva una burbuja de aire
     bool glows = false;       // brilla en la oscuridad: con él fuera de la bola el jugador ve de noche y en cuevas
     bool starter = false;     // se puede elegir como pokémon inicial

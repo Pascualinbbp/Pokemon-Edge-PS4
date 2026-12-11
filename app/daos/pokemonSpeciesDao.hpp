@@ -28,6 +28,8 @@ class PokemonSpeciesDao {
             entry.swims = DaoRow::integer(row, "swims") != 0;
             entry.floats = DaoRow::integer(row, "floats") != 0;
             entry.flies = DaoRow::integer(row, "flies") != 0;
+            entry.skates = DaoRow::integer(row, "skates") != 0;
+            entry.glides = DaoRow::integer(row, "glides") != 0;
             entry.breathesWater = DaoRow::integer(row, "breathes_water") != 0;
             entry.glows = DaoRow::integer(row, "glows") != 0;
             entry.starter = DaoRow::integer(row, "starter") != 0;
@@ -104,5 +106,5 @@ class PokemonSpeciesDao {
 
     static constexpr const char* SELECT_POKEMON =
         "SELECT id, name, description, skill_id, skill_level, type1_id, type2_id, "
-        "hp, attack, sp_attack, defense, sp_defense, speed, catch_rate, min_level, max_level, generation_id, rarity_id, starter, swims, floats, flies, breathes_water, glows FROM pokemon ORDER BY id;";
+        "hp, attack, sp_attack, defense, sp_defense, speed, catch_rate, min_level, max_level, generation_id, rarity_id, starter, swims, floats, flies, skates, glides, breathes_water, glows FROM pokemon ORDER BY id;";
 };

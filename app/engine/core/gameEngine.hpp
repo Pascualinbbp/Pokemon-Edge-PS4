@@ -134,6 +134,7 @@ class GameEngine {
     void chooseStarter(int speciesId) { m_scene.chooseStarter(speciesId); }
     Scene::StarterOffer starterOffer() const { return m_scene.starterOffer(); }
     void starterContinue() { m_scene.starterContinue(); }
+    void starterChoose(int speciesId) { m_scene.starterChoose(speciesId); }
     void starterTick(float dt) { m_scene.starterTick(dt); }
 
     // true una sola vez cuando el jugador acaba de hablar con el Profesor Oak sin tener pokémon.
@@ -197,6 +198,7 @@ class GameEngine {
     bool takeShopRequest() { const bool requested = m_scene.shopRequested; m_scene.shopRequested = false; return requested; }
     std::vector<const Item*> shopStock() const { return m_scene.shopStock(); }
     std::string shopBuy(int itemId, int quantity) { return m_scene.shopBuy(itemId, quantity); }
+    std::string shopGiftText(int itemId, int quantity) const { return m_scene.shopGiftText(itemId, quantity); }
     std::shared_ptr<Battle> battle() const { return m_scene.battle; }
     void battleAdvance(float dt) { m_scene.advanceBattleFx(dt); }
     void battlePlayFx(const Battle::Message& message) { m_scene.playBattleFx(message); }

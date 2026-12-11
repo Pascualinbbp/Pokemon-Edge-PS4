@@ -20,7 +20,7 @@
 // Los tiempos son ajustes (tabla game_setting). Lógica pura (sin dibujo ni interfaz): la escena la actualiza, el renderizador la dibuja y la interfaz de Oak la consulta.
 class StarterMachine {
     public:
-    static constexpr float WALK_SPEED = 2.4f;
+    static constexpr float WALK_SPEED = 5.0f;       // la misma velocidad que el jugador al andar (Player::WALK_SPEED; la escena lo comprueba)
     static constexpr float EMERGE_SECONDS = 2.6f;   // lo que tarda en abrirse el compartimento y subir las pokéballs de reserva
     static constexpr float BALL_RADIUS = 0.15f;     // radio nativo de la starterball (Pokeball::RADIUS): se dibuja a escala 1
     static constexpr int SHOWN = 3;                 // starterballs representativas que se ven en la máquina
@@ -36,6 +36,8 @@ class StarterMachine {
     struct Visitor {
         enum class State { WALK_IN, TAKE, LEAVE } state = State::WALK_IN;
         DirectX::XMFLOAT3 pos = POSITION;
+        Physics::Body body;        // el cuerpo físico: se mueve con el mismo motor que el resto de personajes (terreno, agua, rocas, árboles y demás sólidos)
+        float age = 0.0f;          // tiempo desde que llegó (si se atasca demasiado, coge la pokéball y se va)
         DirectX::XMFLOAT3 outfit = { 0.2f, 0.6f, 0.35f };
         float yaw = 0.0f;
         float phase = 0.0f;        // fase del paso (rad): avanza con la distancia recorrida
@@ -123,6 +125,11 @@ class StarterMachine {
             const float chord = std::sqrt((std::max)(r * r - farthest * farthest, 0.0f));
             boxes.push_back({ { POSITION.x, POSITION.y + h, POSITION.z + z }, { chord, h, stripHalf } });
         }
+        return boxes;
+    }
+    // Los entrenadores que pasan son sólidos como cualquier pokémon o personaje: la escena los añade a la lista de criaturas del mundo.
+    std::vector<Physics::World::Box> creatureBoxes() const {
+        std::vector<Physics::World::Box> boxes;
         for (const Visitor& v : visitors) boxes.push_back({ { v.pos.x, v.pos.y + NPC_HEIGHT * 0.5f, v.pos.z }, { NPC_WIDTH * 0.5f, NPC_HEIGHT * 0.5f, NPC_WIDTH * 0.5f } });
         return boxes;
     }
@@ -255,6 +262,10 @@ class StarterMachine {
             Visitor v;
             v.outfit = OUTFITS[pick];
             v.pos = { x, groundAt(x, z), z };
+            v.body.position = v.pos;
+            v.body.stickToGround = true;
+            v.body.collisionRadius = NPC_WIDTH * 0.5f;
+            v.body.collisionHeight = NPC_HEIGHT;
             v.yaw = std::atan2(POSITION.x - x, POSITION.z - z);
             visitors.push_back(v);
             return;
@@ -275,6 +286,7 @@ class StarterMachine {
 
     // Un paso de un entrenador. Devuelve false cuando se descarga (sale del rango del jugador).
     bool updateVisitor(Visitor& v, float dt) {
+        v.age += dt;
         const float dPlayer = distanceToPlayer(v.pos.x, v.pos.z);
         if (dPlayer > UNLOAD_RANGE) { // sale del rango: si aún no había cogido su pokéball, la coge fuera de la vista
             if (!v.took && !talked) takeOne(-1);
@@ -282,6 +294,7 @@ class StarterMachine {
         }
         if (talked && v.state != Visitor::State::LEAVE) { v.state = Visitor::State::LEAVE; v.took = true; v.reach = 0.0f; } // Oak ya habló: se marcha sin coger nada
         const float mx = v.pos.x - POSITION.x, mz = v.pos.z - POSITION.z, dMachine = (std::max)(0.001f, std::sqrt(mx * mx + mz * mz));
+        if (v.state == Visitor::State::WALK_IN && v.age > 90.0f) { v.state = Visitor::State::LEAVE; v.reach = 0.0f; if (!v.took && !talked) takeOne(-1); v.took = true; } // atascado: coge su pokéball desde lejos y se va
         if (v.state == Visitor::State::WALK_IN) {
             const float stand = m_deckRadius + 0.7f;
             const float tx = POSITION.x + mx / dMachine * stand, tz = POSITION.z + mz / dMachine * stand;
@@ -305,10 +318,9 @@ class StarterMachine {
             }
             if (!found) heading = std::atan2(POSITION.x - v.pos.x, POSITION.z - v.pos.z);
             v.yaw = turnToward(v.yaw, heading, 4.0f * dt);
-            const float step = WALK_SPEED * dt, nx = v.pos.x + std::sin(v.yaw) * step, nz = v.pos.z + std::cos(v.yaw) * step;
-            if (canWalk(nx, nz)) { v.pos.x = nx; v.pos.z = nz; v.phase += step * 3.2f; }
+            const float nx = v.pos.x + std::sin(v.yaw) * WALK_SPEED * dt * 2.0f, nz = v.pos.z + std::cos(v.yaw) * WALK_SPEED * dt * 2.0f;
+            if (canWalk(nx, nz)) move(v, std::sin(v.yaw) * WALK_SPEED, std::cos(v.yaw) * WALK_SPEED, dt);
             else v.wander = RandomUtil::range(-1.4f, 1.4f);
-            v.pos.y = groundAt(v.pos.x, v.pos.z);
         }
         // no atraviesa la máquina
         const float ax = v.pos.x - POSITION.x, az = v.pos.z - POSITION.z, ad = std::sqrt(ax * ax + az * az), minD = m_deckRadius + 0.35f;
@@ -316,16 +328,33 @@ class StarterMachine {
         return true;
     }
 
+    // Mueve al entrenador con la física general del mundo (terreno, agua, sólidos) y lo separa de los otros entrenadores (ninguno atraviesa a otro).
+    void move(Visitor& v, float vx, float vz, float dt) {
+        const float fromX = v.pos.x, fromZ = v.pos.z;
+        if (m_world) {
+            v.body.position = v.pos;
+            v.body.velocity.x = vx;
+            v.body.velocity.z = vz;
+            m_world->step(v.body, dt);
+            v.pos = v.body.position;
+        } else { v.pos.x += vx * dt; v.pos.z += vz * dt; }
+        constexpr float MIN_GAP = NPC_WIDTH * 1.1f;
+        for (const Visitor& other : visitors) {
+            if (&other == &v) continue;
+            const float ox = v.pos.x - other.pos.x, oz = v.pos.z - other.pos.z, od = std::sqrt(ox * ox + oz * oz);
+            if (od < MIN_GAP && od > 0.0001f) { v.pos.x = other.pos.x + ox / od * MIN_GAP; v.pos.z = other.pos.z + oz / od * MIN_GAP; }
+        }
+        v.body.position = v.pos;
+        v.phase += std::sqrt((v.pos.x - fromX) * (v.pos.x - fromX) + (v.pos.z - fromZ) * (v.pos.z - fromZ)) * 3.2f; // un paso cada ~1 m
+    }
+
     // Camina hacia (tx, tz) girando poco a poco; la altura sigue al terreno. Devuelve true al llegar.
     bool walkStep(Visitor& v, float tx, float tz, float dt, float arrive) {
         const float dx = tx - v.pos.x, dz = tz - v.pos.z, d = std::sqrt(dx * dx + dz * dz);
         if (d < arrive) return true;
         v.yaw = turnToward(v.yaw, std::atan2(dx, dz), 8.0f * dt);
-        const float step = (std::min)(d, WALK_SPEED * dt);
-        v.pos.x += std::sin(v.yaw) * step;
-        v.pos.z += std::cos(v.yaw) * step;
-        v.pos.y = groundAt(v.pos.x, v.pos.z);
-        v.phase += step * 3.2f; // un paso cada ~1 m
+        const float speed = (std::min)(WALK_SPEED, d / (std::max)(dt, 0.001f));
+        move(v, std::sin(v.yaw) * speed, std::cos(v.yaw) * speed, dt);
         return false;
     }
 };

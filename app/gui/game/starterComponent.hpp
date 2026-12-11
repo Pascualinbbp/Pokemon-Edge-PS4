@@ -12,21 +12,23 @@
 
 // Conversación con el Profesor Oak para elegir al pokémon inicial. Lo que se ofrece son las pokéballs que quedan en la máquina del inicio (entrenadores distintos se van llevando
 // iniciales al azar mientras el jugador no habla con Oak). Si no queda ninguna, Oak explica que el jugador llega tarde y de la máquina salen las pokéballs de reserva.
-// Devuelve true al terminar de hablar (la elección se hace después, acercándose a las pokéballs de la máquina).
+// Devuelve true al terminar de hablar (la elección se hace después, usando la máquina).
 namespace StarterComponent {
     namespace detail {
-        inline int stage = 0;     // 0 = Oak habla, 1 = elegir
+        inline int stage = 0;     // 0 = Oak habla, 1 = elegir (pantalla de la máquina, solo con los sprites de los iniciales que quedan)
         inline int page = 0;      // línea de Oak
+        inline int selected = -1; // inicial marcado (id de especie)
+        inline bool fresh = true; // primer fotograma tras abrir la interfaz: el escenario decide si Oak habla o se elige
 
-        inline void reset() { stage = 0; page = 0; }
+        inline void reset() { stage = 0; page = 0; selected = -1; fresh = true; }
 
         // Lo que dice Oak antes de dejar elegir.
         inline std::vector<std::string> lines(const Scene::StarterOffer& offer) {
             if (offer.late) return {
                 "¡Vaya, has llegado tarde! Otros entrenadores han venido a recoger a su pokémon inicial antes que tú y ya no queda ninguno en la máquina.",
-                "Pero no te preocupes: para situaciones como esta guardé dos pokéballs de emergencia en un compartimento secreto de la máquina. ¡Mira, ya se está abriendo! Acércate a la máquina y elige una de ellas." };
-            if (offer.taken > 0) return { std::string(offer.taken == 1 ? "Ha venido un entrenador" : "Han venido " + std::to_string(offer.taken) + " entrenadores") + " a recoger su inicial, pero todavía quedan algunos. Acércate a la máquina y elige al que será tu compañero." };
-            return { "¡Aquí están los pokémon iniciales! Acércate a la máquina, mira cada pokéball y elige al que será tu compañero." };
+                "Pero no te preocupes: para situaciones como esta guardé dos pokéballs de emergencia en un compartimento secreto de la máquina. ¡Mira, ya se está abriendo! Usa la máquina y elige una de ellas." };
+            if (offer.taken > 0) return { std::string(offer.taken == 1 ? "Ha venido un entrenador" : "Han venido " + std::to_string(offer.taken) + " entrenadores") + " a recoger su inicial, pero todavía quedan algunos. Usa la máquina y elige al que será tu compañero." };
+            return { "¡Aquí están los pokémon iniciales! Usa la máquina y elige al que será tu compañero." };
         }
     }
 
@@ -36,6 +38,41 @@ namespace StarterComponent {
         const Scene::StarterOffer offer = engine.starterOffer();
         const ImVec2 screen = ImGui::GetIO().DisplaySize;
         ImDrawList* dl = ImGui::GetWindowDrawList();
+
+        if (detail::fresh) { detail::fresh = false; detail::stage = offer.picking ? 1 : 0; }
+
+        if (detail::stage == 1) { // pantalla de elección: solo el sprite de cada inicial que queda en la máquina
+            const int count = static_cast<int>(offer.species.size());
+            const float cell = 150.0f, gap = 22.0f, radius = 62.0f;
+            const int perRow = (std::max)(1, (std::min)(count, static_cast<int>((screen.x - 120.0f + gap) / (cell + gap))));
+            const int rows = (count + perRow - 1) / perRow;
+            const float w = perRow * cell + (perRow - 1) * gap + 80.0f, h = 150.0f + rows * (cell + gap) + 70.0f;
+            const ImVec2 a((screen.x - w) * 0.5f, (std::max)(20.0f, (screen.y - h) * 0.5f)), b(a.x + w, a.y + h);
+            GuiCards::panel(dl, a, b);
+            GuiCards::text(dl, ImVec2(a.x + 30.0f, a.y + 22.0f), IM_COL32(255, 215, 90, 255), "Elige a tu pokémon inicial", 1.3f);
+            for (int i = 0; i < count; ++i) {
+                const int row = i / perRow, col = i % perRow, inRow = (std::min)(perRow, count - row * perRow);
+                const float rowWidth = inRow * cell + (inRow - 1) * gap;
+                const ImVec2 topLeft(a.x + (w - rowWidth) * 0.5f + col * (cell + gap), a.y + 90.0f + row * (cell + gap));
+                const int id = offer.species[static_cast<size_t>(i)]->id;
+                ImGui::SetCursorScreenPos(topLeft);
+                const bool picked = detail::selected == id;
+                if (GuiCards::button(("##starterPick" + std::to_string(id)).c_str(), "", ImVec2(cell, cell), true, picked ? IM_COL32(40, 150, 120, 255) : IM_COL32(60, 64, 84, 255))) detail::selected = id;
+                const ImVec2 centre(topLeft.x + cell * 0.5f, topLeft.y + cell * 0.5f);
+                if (picked) dl->AddCircle(centre, radius + 6.0f, IM_COL32(255, 215, 90, 255), 40, 4.0f);
+                ItemIcon::creature(dl, centre, radius, id, picked ? 1.0f : 0.85f, 0.0f, false);
+            }
+            const float by = b.y - 56.0f;
+            ImGui::SetCursorScreenPos(ImVec2(b.x - 400.0f, by));
+            if (GuiCards::button("##starterBack", "VOLVER", ImVec2(170.0f, 40.0f), true, IM_COL32(110, 60, 60, 255))) { detail::reset(); return true; }
+            ImGui::SetCursorScreenPos(ImVec2(b.x - 210.0f, by));
+            if (GuiCards::button("##starterOk", "ELEGIR", ImVec2(170.0f, 40.0f), detail::selected >= 0, IM_COL32(40, 150, 120, 255))) {
+                engine.starterChoose(detail::selected);
+                detail::reset();
+                return true;
+            }
+            return false;
+        }
 
         if (detail::stage == 0) { // Oak habla: cuadro de diálogo abajo, la máquina se ve detrás
             const std::vector<std::string> lines = detail::lines(offer);

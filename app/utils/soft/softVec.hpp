@@ -35,7 +35,7 @@ namespace SoftMath {
     inline V3 normalize(V3 a) { const float l = length(a); return l > 0.0f ? a * (1.0f / l) : a; }
     inline float frac(float v) { return v - std::floor(v); }
     inline V2 frac(V2 v) { return { frac(v.x), frac(v.y) }; }
-    inline V2 floor2(V2 v) { return { std::floor(v.x), std::floor(v.y) }; }
+    inline V2 floor2(V2 v) { return { floorf(v.x), floorf(v.y) }; }
     inline float smoothstep(float a, float b, float x) { const float t = saturate((x - a) / (b - a)); return t * t * (3.0f - 2.0f * t); }
     inline V3 reflect(V3 i, V3 n) { return i - n * (2.0f * dot(i, n)); }
     inline float maxf(float a, float b) { return a > b ? a : b; }

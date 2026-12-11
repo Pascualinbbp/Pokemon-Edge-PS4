@@ -770,7 +770,7 @@ namespace PokemonComponent {
                 const float ay = card.y + topH - 30.0f, cx = card.x + leftW * 0.5f;
                 std::string a = active ? "Habilidad: " + active->name : std::string();
                 std::string b;
-                for (const auto& trait : { std::make_pair(species->flies, "Vuela"), std::make_pair(species->floats, "Levita"), std::make_pair(species->breathesWater, "Respira bajo el agua"), std::make_pair(species->glows, "Brilla") })
+                for (const auto& trait : { std::make_pair(species->flies, "Vuela"), std::make_pair(species->glides, "Planea"), std::make_pair(species->floats, "Levita"), std::make_pair(species->skates, "Camina sobre el agua"), std::make_pair(species->breathesWater, "Respira bajo el agua"), std::make_pair(species->glows, "Brilla") })
                     if (trait.first) b += (b.empty() ? "" : " · ") + std::string(trait.second);
                 const float wa = a.empty() ? 0.0f : GuiCards::textWidth(a.c_str(), 0.95f), wb = b.empty() ? 0.0f : GuiCards::textWidth(b.c_str(), 0.95f), gap = !a.empty() && !b.empty() ? 30.0f : 0.0f;
                 const float fit = (std::min)(1.0f, (leftW - 24.0f) / (std::max)(1.0f, wa + wb + gap));

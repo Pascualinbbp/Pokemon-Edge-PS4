@@ -32,7 +32,7 @@ namespace WildSpawn {
 
     // ¿Puede la especie estar en ese punto? Sobre el agua solo los que nadan.
     inline bool fits(const PokemonSpecies& species, const Context& context) {
-        return species.swims || context.depth <= MAX_LAND_DEPTH;
+        return species.swims || species.skates || context.depth <= MAX_LAND_DEPTH; // sobre el agua solo los que nadan o la patinan
     }
 
     // Peso base de la especie en el punto (0 = no aparece aquí); la rareza de la especie lo multiplica en baseOf.

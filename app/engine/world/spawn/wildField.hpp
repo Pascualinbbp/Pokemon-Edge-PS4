@@ -169,7 +169,7 @@ class WildField {
     static constexpr float HOOK_LEASH = 0.8f;       // el pokémon picado no se aleja del corcho
 
     static constexpr float DEEP_OUTSIDE_RADIUS = 22.0f; // desde fuera, las galerías solo se pueblan y cargan a esta distancia (junto a la boca)
-    bool deepAllowed(float chunkDistance) const { return m_playerUnder || chunkDistance <= DEEP_OUTSIDE_RADIUS; }
+    bool deepAllowed(float) const { return m_playerUnder; } // cada capa tiene los suyos: los de las galerías solo se cargan cuando el jugador está bajo tierra, y en la superficie solo los de la superficie
 
     CaptureTarget m_foe;
     bool m_foeActive = false;

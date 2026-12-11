@@ -129,8 +129,10 @@ struct Scene {
     Portal gate{ { -6.0f, Physics::World::START_HEIGHT, 3.0f }, 0.6f };                                        // portal del inicio: lleva a la granja
     Portal farmGate{ { Crops::Farm::X, Physics::World::START_HEIGHT, Crops::Farm::Z }, 0.0f };               // portal de la granja: vuelve al inicio
     Professor oak;            // Profesor Oak (fijo junto al inicio)
+    static_assert(StarterMachine::WALK_SPEED == Player::WALK_SPEED, "los entrenadores de iniciales caminan como el jugador");
     StarterMachine starterMachine; // pokéballs de los iniciales y los entrenadores que se las van llevando
     bool starterSaveRequested = false; // se acaba de elegir el inicial en la máquina: la interfaz guarda la partida
+    bool starterPicking = false;   // la interfaz de Oak se abre para elegir (se usó la máquina tras hablar con él), no para hablar
     bool starterRequested = false; // el jugador ha hablado con Oak sin tener pokémon: la interfaz abre la elección del inicial
     bool seedRequested = false;     // junto a una parcela con varias semillas: la interfaz abre la pantalla de elección
     bool researchRequested = false; // el jugador ha usado la máquina: la interfaz abre su pantalla
@@ -195,7 +197,7 @@ struct Scene {
         const bool hasBalls = inventory.ownedCount() > 0; // sin pokéballs (de ninguna clase) no hay modo captura; si se agotan, se sale de él
         if (input.aimToggle) {
             aimMode = !aimMode && hasBalls;
-            if (!hasBalls && !input.aimHold) showNotice(Notice::REWARD, "No tienes Pokéballs.");
+            if (!hasBalls && !input.aimHold) showNotice(Notice::INFO, "No tienes Pokéballs.");
         }
         if (!hasBalls) aimMode = false;
         m_aiming = (aimMode || input.aimHold) && hasBalls;
@@ -212,7 +214,7 @@ struct Scene {
         }
         if (input.modeSwitch) {
             storage.cycleMode();
-            showNotice(Notice::REWARD, std::string("Modo: ") + CompanionRules::label(storage.mode));
+            showNotice(Notice::INFO, std::string("Modo: ") + CompanionRules::label(storage.mode));
         }
         if (input.teamSelect > 0) storage.setActive(input.teamSelect - 1); // la misma tecla que el que ya está fuera no cambia nada
 
@@ -254,6 +256,7 @@ struct Scene {
         world.props.push_back(oak.solid());
         for (const Physics::World::Box& box : starterMachine.solids()) world.props.push_back(box); // máquina de iniciales (redonda) y el entrenador que pasa
         for (const Trainer& trainer : trainers) world.props.push_back(trainer.solid());
+        for (const Physics::World::Box& box : starterMachine.creatureBoxes()) world.creatures.push_back(box); // los entrenadores de iniciales son sólidos como cualquier pokémon
 
         player.aiming = m_aiming || camera.aimBlend() > 0.05f; // el personaje deja de apuntar cuando la cámara ya casi ha vuelto
         InputState moveInput = input;
@@ -374,15 +377,17 @@ struct Scene {
     }
 
     // Lo que ofrece Oak al jugador: las pokéballs que quedan en la máquina. 'late': al hablar con él ya no quedaba ninguna.
-    struct StarterOffer { std::vector<const PokemonSpecies*> species; bool late = false; bool refilled = false; int taken = 0; };
+    struct StarterOffer { std::vector<const PokemonSpecies*> species; bool late = false; bool refilled = false; bool picking = false; int taken = 0; };
     StarterOffer starterOffer() const {
         StarterOffer offer;
         for (const int id : starterMachine.balls) if (const PokemonSpecies* species = m_data->speciesById(id)) offer.species.push_back(species);
         offer.late = starterMachine.late;
         offer.refilled = starterMachine.refilled;
+        offer.picking = starterPicking;
         offer.taken = static_cast<int>(starterMachine.taken.size());
         return offer;
     }
+    void starterChoose(int speciesId) { if (!starterMachine.offers(speciesId)) return; chooseStarter(speciesId); starterSaveRequested = true; starterPicking = false; }
     void starterContinue() { starterMachine.refill(); } // Oak ya explicó que llega tarde: salen las de reserva
     void starterTick(float dt) { starterMachine.update(dt); } // la máquina sigue animándose mientras Oak habla
 
@@ -519,9 +524,8 @@ struct Scene {
             s.interactVerb = trainers[ia.index].style == Trainer::Style::SHOP ? SHOP_VERB : FIGHT_VERB;
             s.interactTarget = &trainers[ia.index].name;
         } else if (ia.kind == Interaction::STARTER) {
-            const PokemonSpecies* choice = starterMachine.talked && ia.index >= 0 ? m_data->speciesById(ia.index) : nullptr;
-            s.interactVerb = choice ? CHOOSE_VERB : EXAMINE_VERB;
-            s.interactTarget = choice ? &choice->name : &STARTER_MACHINE_NAME;
+            s.interactVerb = starterMachine.talked ? USE_VERB : EXAMINE_VERB;
+            s.interactTarget = &STARTER_MACHINE_NAME;
         } else if (ia.kind == Interaction::MACHINE) {
             s.interactVerb = USE_VERB;
             s.interactTarget = &MACHINE_NAME;
@@ -1057,7 +1061,7 @@ struct Scene {
         CostRules::pay(*m_data, inventory, up.cost);
         ++home.level;
         storage.setFarmSlots(baseWorkers());
-        showNotice(Notice::REWARD, "Base nivel " + std::to_string(home.level));
+        showNotice(Notice::INFO, "Base nivel " + std::to_string(home.level));
         return true;
     }
 
@@ -1104,7 +1108,7 @@ struct Scene {
         if (info.index < 0 || !info.canUpgrade || !info.affordable) return false;
         CostRules::pay(*m_data, inventory, info.cost);
         home.upgrade(*m_data, nodes, plots, index);
-        showNotice(Notice::REWARD, info.name + " nivel " + std::to_string(info.level + 1));
+        showNotice(Notice::INFO, info.name + " nivel " + std::to_string(info.level + 1));
         return true;
     }
     bool setStationOutput(int index, int nodeId) { return home.setOutput(*m_data, nodes, plots, index, nodeId); }
@@ -1533,7 +1537,7 @@ struct Scene {
         if (index < 0) return false;
         target.setSpecies(index, m_data->species[index].id, PokemonRules::rollLevel(m_data->species[index]), PokemonRules::rollShiny());
         target.setSwims(m_data->species[index].swims);
-        target.setMotion(m_data->species[index].floats, m_data->species[index].flies);
+        target.setMotion(m_data->species[index].floats, m_data->species[index].flies, m_data->species[index].skates, m_data->species[index].glides);
         return perchOnTree(target, m_data->species[index].name);
     }
 
@@ -1692,7 +1696,7 @@ struct Scene {
             if (const PokemonSpecies* next = storage.evolveBy(storage.activeIndex(), Evolution::Method::WATERFALL)) {
                 m_shownSpecies = next->id; // misma criatura: no hay cambio de pokéball
                 companion.morph(next->id, m_data->levitates(*next));
-                showNotice(Notice::REWARD, "¡" + before + " ha remontado la cascada y ha evolucionado a " + next->name + "!");
+                showNotice(Notice::INFO, "¡" + before + " ha remontado la cascada y ha evolucionado a " + next->name + "!");
             }
         }
         if (companion.tripActive()) return nullptr;
@@ -1730,7 +1734,7 @@ struct Scene {
             if (next >= 0) {
                 const PokemonSpecies* fallen = m_data->speciesById(storage.active()->speciesId);
                 storage.setActive(next);
-                showNotice(Notice::REWARD, (fallen ? fallen->name : std::string("Tu pokémon")) + " está debilitado");
+                showNotice(Notice::INFO, (fallen ? fallen->name : std::string("Tu pokémon")) + " está debilitado");
             }
         }
         const OwnedPokemon* lead = storage.active();
@@ -1897,7 +1901,7 @@ struct Scene {
                 const HeldItem* held = storage.heldOf(*mine);
                 if (held && held->effect == HeldItem::Effect::FOCUS_BAND && damage >= storage.hpOf(*mine) && storage.hpOf(*mine) > 1 && chance(held->amount)) {
                     damage = storage.hpOf(*mine) - 1; // Cinta focus: aguanta con 1 PS
-                    showNotice(Notice::REWARD, species->name + " aguantó con la Cinta focus");
+                    showNotice(Notice::INFO, species->name + " aguantó con la Cinta focus");
                 }
                 storage.hurt(*mine, damage);
             }
@@ -1909,7 +1913,7 @@ struct Scene {
             foe.stopFight();
             m_engaged = nullptr;
             m_duelTurn = DuelTurn::COMPANION;
-            showNotice(Notice::REWARD, species->name + " está agotado");
+            showNotice(Notice::INFO, species->name + " está agotado");
         }
     }
 
@@ -2020,7 +2024,7 @@ struct Scene {
         const std::string name = attacker->name;
         float fraction = hit.fraction;
         if (const HeldItem* held = leadHeld()) {
-            if (held->effect == HeldItem::Effect::RAZOR_CLAW && chance(held->amount)) { fraction *= CRITICAL_MULTIPLIER; showNotice(Notice::REWARD, "¡Golpe crítico!"); }
+            if (held->effect == HeldItem::Effect::RAZOR_CLAW && chance(held->amount)) { fraction *= CRITICAL_MULTIPLIER; showNotice(Notice::INFO, "¡Golpe crítico!"); }
             else if (held->effect == HeldItem::Effect::LIFE_ORB) {
                 fraction *= 1.0f + static_cast<float>(held->amount) / 100.0f;
                 if (OwnedPokemon* mine = storage.activeMut()) storage.hurt(*mine, (std::max)(1, storage.maxHp(*mine) / LIFE_ORB_RECOIL_DIVISOR)); // la Vidasfera cobra su precio
@@ -2123,18 +2127,9 @@ struct Scene {
         if (const int i = nearestIn(chests.entities, [](const Chest& c) { return c.closed(); }, best); i >= 0) m_interaction = { Interaction::CHEST, i };
         if (const int i = nearestIn(groundItems.entities, [](const GroundItem& g) { return g.available(); }, best); i >= 0) m_interaction = { Interaction::GROUND, i };
         if (const int i = nearestIn(fruits, [](const Fruit& f) { return f.available(); }, best); i >= 0) m_interaction = { Interaction::FRUIT, i };
-        if (needsStarter() && starterMachine.open) { // máquina de iniciales: la pokéball más cercana (se elige acercándose a ella) o la máquina en general
-            const float px = player.body.position.x, pz = player.body.position.z;
-            int bestBall = -1;
-            float bestBallD2 = STARTER_REACH * STARTER_REACH;
-            for (const int id : starterMachine.shown()) {
-                const DirectX::XMFLOAT3 at = starterMachine.ballPosition(id);
-                const float d2 = (at.x - px) * (at.x - px) + (at.z - pz) * (at.z - pz);
-                if (d2 < bestBallD2) { bestBallD2 = d2; bestBall = id; }
-            }
-            const float cx = StarterMachine::POSITION.x - px, cz = StarterMachine::POSITION.z - pz, reachMachine = starterMachine.deckRadius() + 1.3f;
-            if (bestBall >= 0 && bestBallD2 < best) { best = bestBallD2; m_interaction = { Interaction::STARTER, bestBall }; }
-            else if (cx * cx + cz * cz <= reachMachine * reachMachine && cx * cx + cz * cz < best) { best = cx * cx + cz * cz; m_interaction = { Interaction::STARTER, -1 }; }
+        if (needsStarter() && starterMachine.open) { // máquina de iniciales: se usa acercándose a ella (la elección se hace en su pantalla)
+            const float cx = StarterMachine::POSITION.x - player.body.position.x, cz = StarterMachine::POSITION.z - player.body.position.z, reachMachine = starterMachine.deckRadius() + 1.3f;
+            if (cx * cx + cz * cz <= reachMachine * reachMachine && cx * cx + cz * cz < best) { best = cx * cx + cz * cz; m_interaction = { Interaction::STARTER, -1 }; }
         }
         const float mx = machine.body.position.x - player.body.position.x, mz = machine.body.position.z - player.body.position.z;
         if (const float d2 = mx * mx + mz * mz; d2 <= machine.reach() * machine.reach() && d2 < best) {
@@ -2300,16 +2295,16 @@ struct Scene {
             player.act(PlayerAction::PICK);
             collectFruit(fruits[m_interaction.index]);
         } else if (m_interaction.kind == Interaction::STARTER) {
-            if (!starterMachine.talked) showNotice(Notice::REWARD, std::string(Professor::NAME) + ": Antes de elegir, ¡habla conmigo!");
-            else if (m_interaction.index >= 0 && starterMachine.offers(m_interaction.index)) { chooseStarter(m_interaction.index); starterSaveRequested = true; }
-            else showNotice(Notice::REWARD, "Acércate a una de las pokéballs para elegirla");
+            if (!starterMachine.talked) showNotice(Notice::INFO, std::string(Professor::NAME) + ": Antes de usar la máquina, ¡habla conmigo!");
+            else if (!starterMachine.balls.empty()) { starterPicking = true; starterRequested = true; } // se abre la pantalla con los iniciales que quedan
+            else showNotice(Notice::INFO, "La máquina no tiene iniciales");
         } else if (m_interaction.kind == Interaction::MACHINE) researchRequested = true;
         else if (m_interaction.kind == Interaction::STATION) { baseFocus = -1; baseRequested = true; }
         else if (m_interaction.kind == Interaction::WORKTABLE) { baseFocus = m_interaction.index; baseRequested = true; }
         else if (m_interaction.kind == Interaction::PORTAL) startWarp(inFarm() ? WARP_HOME : WARP_FARM);
         else if (m_interaction.kind == Interaction::PROFESSOR) {
-            if (needsStarter()) { starterMachine.talkToOak(); starterRequested = true; }
-            else showNotice(Notice::REWARD, std::string(Professor::NAME) + ": ¡Cuida bien de tu compañero!");
+            if (needsStarter()) { starterMachine.talkToOak(); starterPicking = false; starterRequested = true; }
+            else showNotice(Notice::INFO, std::string(Professor::NAME) + ": ¡Cuida bien de tu compañero!");
         }
         else if (m_interaction.kind == Interaction::TRAINER) {
             if (trainers[m_interaction.index].style == Trainer::Style::SHOP) shopRequested = true;
@@ -2905,7 +2900,7 @@ struct Scene {
             Sound::emit(Sound::Sfx::BALL_HIT, p);
         }
         for (int i = 0; i < 16 && target.hitBy(p, Pokeball::RADIUS + Pokeball::CONTACT_MARGIN); ++i) p = { p.x + n.x * 0.1f, p.y + n.y * 0.1f, p.z + n.z * 0.1f };
-        if (!ball.bounced) { ball.bounced = true; showNotice(Notice::REWARD, "¡No puedes capturar a los pokémon de otros entrenadores!"); }
+        if (!ball.bounced) { ball.bounced = true; showNotice(Notice::INFO, "¡No puedes capturar a los pokémon de otros entrenadores!"); }
     }
 
     // Suena al tocar el suelo o caer al agua (una sola vez por contacto).
@@ -3078,13 +3073,13 @@ struct Scene {
         CRASH_SCOPE();
         Trainer& trainer = trainers[index];
         if (battle || m_duelTrainer >= 0 || trainer.busy) return;
-        if (storage.team().empty() || storage.nextUsable() < 0) { showNotice(Notice::REWARD, "Tus pokémon no están en condiciones de combatir"); return; }
+        if (storage.team().empty() || storage.nextUsable() < 0) { showNotice(Notice::INFO, "Tus pokémon no están en condiciones de combatir"); return; }
         trainer.busy = true;
         rollTrainerLevel();
         if (trainer.style == Trainer::Style::REAL_TIME) {
             m_duelTrainer = index;
             m_duelLeft = DUEL_POKEMON;
-            showNotice(Notice::REWARD, trainer.name + " quiere combatir");
+            showNotice(Notice::INFO, trainer.name + " quiere combatir");
             sendDuelPokemon();
             return;
         }
@@ -3161,7 +3156,7 @@ struct Scene {
         m_duelNext = false;
         wild.dismissFoe();
         m_engaged = nullptr;
-        if (won) showNotice(Notice::REWARD, "¡Has derrotado a " + trainer.name + "!");
+        if (won) showNotice(Notice::INFO, "¡Has derrotado a " + trainer.name + "!");
     }
 
     // Termina el combate por turnos: PS y PP vuelven a los pokémon del jugador y los que combatieron ganan experiencia si ganó.
@@ -3190,7 +3185,7 @@ struct Scene {
             text += (text.empty() ? "" : "  ") + std::string("Tú +") + std::to_string(playerGain) + " PX";
             if (progress.addXp(playerGain) > 0) text += " (Nv. " + std::to_string(progress.level()) + ")";
         }
-        if (m_battleTrainer >= 0 && battle->outcome() == Battle::Outcome::WON && trainers[m_battleTrainer].gym && progress.addBadge(trainers[m_battleTrainer].badge)) { // cada líder da una medalla distinta, una sola vez
+        if (m_battleTrainer >= 0 && battle->outcome() == Battle::Outcome::WON && trainers[m_battleTrainer].gym && progress.addNextBadge()) { // cada victoria sobre un líder da una medalla más
             Logger::logInfo("BATTLE", "Medalla de gimnasio de " + trainers[m_battleTrainer].name + " | medallas=" + std::to_string(progress.badges()) + " | nivel máximo=" + std::to_string(progress.levelCap()));
             text += (text.empty() ? "" : "  ") + std::string("¡Medalla de gimnasio! Nivel máximo ") + std::to_string(progress.levelCap());
         }
@@ -3211,7 +3206,7 @@ struct Scene {
         for (const auto& entry : storage.m_learnedNow) {
             const PokemonSpecies* species = m_data->speciesById(entry.first);
             const Move* move = m_data->move(entry.second);
-            if (species && move) showNotice(Notice::REWARD, species->name + " puede aprender " + move->name);
+            if (species && move) showNotice(Notice::INFO, species->name + " puede aprender " + move->name);
         }
         storage.m_learnedNow.clear();
     }
@@ -3240,9 +3235,23 @@ struct Scene {
         const ShopRules::Gift gift = ShopRules::giftFor(*m_data, *item, units, m_shopBought[itemId]);
         if (gift.reward && gift.count > 0) {
             for (int i = 0; i < gift.count; ++i) giveEntry(*gift.reward);
-            text += " (¡y de regalo!)";
+            const Item* prize = m_data->rewardItem(*gift.reward);
+            text += " (¡y " + std::to_string(gift.count * RewardRules::quantity(*gift.reward)) + "x " + (prize ? m_data->itemName(*prize) : std::string("regalo")) + " de regalo!)";
         }
         return text;
+    }
+    // Lo que regala la tienda por esta compra, para avisar antes de comprar: "1x Honor Ball de regalo por cada 10 (llevas 3)". Vacío si el objeto no regala nada.
+    std::string shopGiftText(int itemId, int quantity) const {
+        const Item* item = m_data->item(itemId);
+        if (!item || item->giftEvery <= 0 || item->giftRewardId < 0) return {};
+        const RewardEntry* reward = nullptr;
+        for (const RewardEntry& entry : m_data->rewards) if (entry.groupId == item->giftRewardId) { reward = &entry; break; }
+        const Item* prize = reward ? m_data->rewardItem(*reward) : nullptr;
+        if (!prize) return {};
+        const auto have = m_shopBought.find(itemId);
+        const int carried = have == m_shopBought.end() ? 0 : have->second;
+        const int count = (carried + (std::max)(0, quantity)) / item->giftEvery;
+        return "Regalo: 1x " + m_data->itemName(*prize) + " por cada " + std::to_string(item->giftEvery) + " compradas  (con esta compra: " + std::to_string(count) + ")";
     }
 
     // --- Zona de combate por turnos: un círculo en el suelo junto al inicio. El entrenador está en un punto del borde (por fuera) y el jugador
@@ -3281,7 +3290,7 @@ struct Scene {
         const float dx = std::sin(m_battleYaw), dz = std::cos(m_battleYaw);
         float forward = 0.0f, lateral = 0.0f;
         if (battleFx.attacker == slot) forward = (Battle::sideOf(slot) == 0 ? 1.0f : -1.0f) * 1.4f * std::sin((std::min)(t / 0.35f, 1.0f) * 3.14159265f);
-        else if (battleFx.attacker >= 0 && battleFx.hit && battleFx.target == slot && t > 0.25f && t < 0.75f) lateral = 0.18f * std::sin((t - 0.25f) * 60.0f);
+        else if (battleFx.hit && battleFx.target == slot && t > 0.25f && t < 0.75f) lateral = 0.18f * std::sin((t - 0.25f) * 60.0f);
         return { dx * forward + dz * lateral, 0.0f, dz * forward - dx * lateral };
     }
     // Cámara del combate por turnos: de lado a la línea de los pokémon (el nuestro a la izquierda, el rival a la derecha) y se puede girar

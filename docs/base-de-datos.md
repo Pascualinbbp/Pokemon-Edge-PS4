@@ -79,3 +79,8 @@ Los modelos de las herramientas llevan el nivel en el nombre (`items/herramienta
 - `weather.type_id`: tipo que adopta un pokémon con una habilidad de efecto `WEATHER_TYPE` (Castform, habilidad Pronóstico).
 - Estadísticas base: 320/440/560 (3 fases), 380/560 (2 fases), 560 (sin evolución).
 - Eliminada `station_build_cost` (sin uso).
+
+## Cambios v78
+- `pokemon.skates` (patina sobre el agua: Surskit) y `pokemon.glides` (planea: Gligar, Gliscor); Masquerain vuela, Mantine no.
+- Etiqueta de movimiento `Carga` (id 12): Rayo Solar carga un turno y golpea en el siguiente (sin carga con sol).
+- Whismur, Loudred y Exploud: hada/sonido. Sin arbustos de bayas en cuevas. Estadísticas por fase renormalizadas y comprobadas (320/380/440/560).

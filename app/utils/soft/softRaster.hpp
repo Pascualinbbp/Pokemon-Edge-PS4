@@ -281,7 +281,7 @@ namespace Soft {
                         const float A = t.edge[e][0], rest = t.edge[e][1] * yc + t.edge[e][2];
                         if (std::fabs(A) < 1e-12f) { if (rest < 0.0f) empty = true; continue; }
                         const float x = -rest / A - 0.5f; // x + 0.5 >= -rest / A
-                        if (A > 0.0f) xmin = (std::max)(xmin, std::ceil(x)); else xmax = (std::min)(xmax, std::floor(x));
+                        if (A > 0.0f) xmin = (std::max)(xmin, ceilf(x)); else xmax = (std::min)(xmax, floorf(x));
                     }
                     if (empty || xmin > xmax) continue;
                     const int xs = static_cast<int>(xmin), xe = static_cast<int>(xmax);

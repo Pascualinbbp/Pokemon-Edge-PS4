@@ -519,7 +519,7 @@ std::vector<Renderer3D::Chunk> Renderer3D::createTerrain(ID3D11Device* device, c
                 tint = { tint.x + weights[i] * habitatColors[i].x, tint.y + weights[i] * habitatColors[i].y, tint.z + weights[i] * habitatColors[i].z };
             }
             if (seabed > 0.01f) color = mix(color, { tint.x / seabed, tint.y / seabed, tint.z / seabed }, seabed * 0.85f);
-            if (habitats.waterKind(x, z) == HabitatMap::HOT) color = XMFLOAT3{ 0.66f, 0.64f, 0.60f }; // el fondo de las aguas termales es de piedra
+            if (habitats.waterKind(x, z) == HabitatMap::HOT || habitats.waterKind(x, z) == HabitatMap::GEYSER) color = XMFLOAT3{ 0.66f, 0.64f, 0.60f }; // el fondo de las aguas termales es de piedra
         } else {
             color = habitatColors.empty() ? DEFAULT_GROUND : XMFLOAT3{ 0.0f, 0.0f, 0.0f };
             habitats.weights(x, z, weights);
@@ -528,7 +528,7 @@ std::vector<Renderer3D::Chunk> Renderer3D::createTerrain(ID3D11Device* device, c
                 color.y += weights[i] * habitatColors[i].y;
                 color.z += weights[i] * habitatColors[i].z;
             }
-            if (habitats.waterKind(x, z) == HabitatMap::HOT) color = mix(color, XMFLOAT3{ 0.66f, 0.64f, 0.60f }, 0.9f); // las charcas termales y su orilla son de piedra
+            if (habitats.waterKind(x, z) == HabitatMap::HOT || habitats.waterKind(x, z) == HabitatMap::GEYSER) color = mix(color, XMFLOAT3{ 0.66f, 0.64f, 0.60f }, 0.9f); // las charcas termales y su orilla son de piedra
             if (const float basalt = habitats.volcanicRockAt(col, row); basalt > 0.01f) color = mix(color, XMFLOAT3{ 0.13f, 0.12f, 0.13f }, basalt * 0.92f); // roca volcánica junto a la lava
             if (!habitats.regionAt(x, z)) {
                 color = mix(color, SAND, smooth(0.5f, 0.0f, height) * 0.6f * (1.0f - habitats.volcanicRockAt(col, row)));           // la tierra pegada al mar es arenosa
@@ -574,7 +574,7 @@ std::vector<Renderer3D::Chunk> Renderer3D::createWater(ID3D11Device* device, con
             case HabitatMap::CASCADE:                             return 4.0f;
             case HabitatMap::CLOUD:                               return 6.0f;
             case HabitatMap::LAVA:                                return 7.0f;
-            case HabitatMap::HOT:                                 return 8.0f;
+            case HabitatMap::HOT: case HabitatMap::GEYSER:                               return 8.0f;
             default:                                              return 0.0f;
         }
     };
@@ -1989,9 +1989,17 @@ void Renderer3D::addStarterMachine(const Scene& scene) {
         const XMFLOAT2 slot = machine.slotOf(id);
         const bool reserve = machine.refilled;
         const float rise = reserve ? (std::max)(0.0f, (machine.emerge - 0.33f) / 0.67f) : 1.0f; // sube cuando el compartimento ya está abierto
-        const float baseY = deck + 0.05f, hidden = baseY - StarterMachine::BALL_RADIUS * 2.2f;
-        const float y = (reserve ? hidden + (baseY - hidden) * rise : baseY) + StarterMachine::BALL_RADIUS;
-        if (!reserve) add(m_cylinder, XMMatrixScaling(StarterMachine::BALL_RADIUS * 1.15f, 0.05f, StarterMachine::BALL_RADIUS * 1.15f) * XMMatrixTranslation(slot.x, deck + 0.0f, slot.y) * place, { 0.30f, 0.32f, 0.38f, 0.0f });
+        const float baseY = deck + 0.05f, hidden = deck - 0.45f; // la peana de reserva empieza escondida bajo la plataforma y sube hasta quedar a la altura de las demás
+        const float pedestalTop = reserve ? hidden + (baseY - hidden) * rise : baseY;
+        const float y = pedestalTop + StarterMachine::BALL_RADIUS;
+        const XMFLOAT4 padColor = { 0.30f, 0.32f, 0.38f, 0.0f };
+        if (!reserve) add(m_cylinder, XMMatrixScaling(StarterMachine::BALL_RADIUS * 1.15f, 0.05f, StarterMachine::BALL_RADIUS * 1.15f) * XMMatrixTranslation(slot.x, deck + 0.0f, slot.y) * place, padColor);
+        else {   // columna de soporte: sube desde el compartimento empujando la starterball; su tapa es igual que las peanas de las otras
+            const float bottom = deck - 0.9f, capHeight = 0.05f;
+            add(m_cylinder, XMMatrixScaling(StarterMachine::BALL_RADIUS * 0.9f, (std::max)(0.01f, pedestalTop - capHeight - bottom), StarterMachine::BALL_RADIUS * 0.9f) * XMMatrixTranslation(slot.x, bottom, slot.y) * place, { 0.78f, 0.80f, 0.85f, 0.0f });
+            add(m_cylinder, XMMatrixScaling(StarterMachine::BALL_RADIUS * 1.0f, 0.03f, StarterMachine::BALL_RADIUS * 1.0f) * XMMatrixTranslation(slot.x, pedestalTop - capHeight - 0.02f, slot.y) * place, { 0.90f, 0.20f, 0.18f, 0.0f }); // anillo rojo como la franja de la máquina
+            add(m_cylinder, XMMatrixScaling(StarterMachine::BALL_RADIUS * 1.15f, capHeight, StarterMachine::BALL_RADIUS * 1.15f) * XMMatrixTranslation(slot.x, pedestalTop - capHeight, slot.y) * place, padColor);
+        }
         addBall(4, { p.x + slot.x, p.y + y, p.z + slot.y }, (std::abs(slot.x) + std::abs(slot.y) > 0.01f ? std::atan2(slot.x, slot.y) : 0.0f), 0.0f, 0.0f, 0.0f, 1.0f, 0.0f);
     }
 

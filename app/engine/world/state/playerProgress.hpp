@@ -52,6 +52,12 @@ class PlayerProgress {
         return true;
     }
 
+    // Da la siguiente medalla que falte (cada victoria sobre un líder da una más). Devuelve false si ya están todas.
+    bool addNextBadge() {
+        for (int id = 0; id < MAX_BADGES; ++id) if (addBadge(id)) return true;
+        return false;
+    }
+
     void restore(int level, int xp, unsigned mask) {
         m_mask = mask & ((1u << MAX_BADGES) - 1u);
         m_badges = count(m_mask);

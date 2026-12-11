@@ -36,6 +36,8 @@ class CaptureTarget {
     static constexpr float FLOAT_HEIGHT  = 0.9f;  // los que levitan van siempre a esta altura sobre el terreno (solo cambia con el relieve)
     static constexpr float FLY_HEIGHT    = 3.6f;  // altura de crucero de los que vuelan
     static constexpr float FLY_SPEED     = 3.0f;  // m/s en vuelo
+    static constexpr float GLIDE_FALL    = 1.4f;  // m/s máximos de caída de un planeador
+    static constexpr float GLIDE_DRIFT   = 4.0f;  // m/s² con los que avanza mientras planea
 
     enum class Event { NONE, CAPTURED, ESCAPED }; // se emite en el instante en que la animación revela el resultado
 
@@ -86,8 +88,8 @@ class CaptureTarget {
     }
     void setSwims(bool swims) { m_swims = swims; }
     // Reglas de movimiento del motor (columnas floats / flies de la tabla pokemon): levitar = altura fija sobre el suelo; volar = recorre el mundo por el aire y se posa de vez en cuando.
-    void setMotion(bool floats, bool flies) {
-        m_floats = floats && !m_swims; m_flies = flies && !m_swims;
+    void setMotion(bool floats, bool flies, bool skates = false, bool glides = false) {
+        m_floats = floats && !m_swims; m_flies = flies && !m_swims; m_skates = skates && !m_swims; m_glides = glides && !m_swims;
         m_airborne = false;
         m_flightClock = RandomUtil::range(1.0f, 6.0f);
     }
@@ -287,8 +289,25 @@ class CaptureTarget {
     // Levitar: sin gravedad, la altura sigue suavemente al terreno. Volar: sube a su altura de crucero, y cada cierto tiempo baja, se posa un rato y vuelve a despegar.
     void hover(const Physics::World& world, float dt) {
         const bool idle = m_state == State::IDLE && !m_leaving && m_fightClock <= 0.0f && m_eatClock <= 0.0f;
-        if (m_state != State::IDLE || (!m_floats && !m_flies)) { if (m_state != State::IDLE) body.gravityScale = 1.0f; return; }
+        if (m_state != State::IDLE || (!m_floats && !m_flies && !m_skates && !m_glides)) { if (m_state != State::IDLE) body.gravityScale = 1.0f; return; }
         if (body.underwater) return;
+        if (m_glides) { // planea: no despega, pero al caer (o tirarse desde lo alto) baja despacio y avanza hacia delante
+            if (!body.onGround && body.velocity.y < -GLIDE_FALL) {
+                body.velocity.y = -GLIDE_FALL;
+                body.velocity.x += std::sin(m_yaw) * GLIDE_DRIFT * dt;
+                body.velocity.z += std::cos(m_yaw) * GLIDE_DRIFT * dt;
+            }
+            return;
+        }
+        if (m_skates) { // patina sobre el agua: se queda en la superficie, sin hundirse
+            const float depth = world.waterDepth(body.position.x, body.position.z, body.feet());
+            if (depth > WATER_EDGE) {
+                const float level = world.waterLevel(body.position.x, body.position.z, body.feet());
+                body.gravityScale = 0.0f;
+                body.velocity.y = (std::clamp)((level + (body.position.y - body.feet()) + 0.02f - body.position.y) * 6.0f, -4.0f, 4.0f);
+            } else body.gravityScale = 1.0f;
+            return;
+        }
         const float ground = world.surfaceHeight(body.position.x, body.position.z, body.position.y + 2.0f);
         if (m_floats) {
             body.gravityScale = 0.0f;
@@ -326,7 +345,7 @@ class CaptureTarget {
             const float vx = std::sin(m_yaw) * FIGHT_SPEED * move, vz = std::cos(m_yaw) * FIGHT_SPEED * move;
             const float ax = body.position.x + vx * 0.4f, az = body.position.z + vz * 0.4f;
             const bool water = world.waterDepth(ax, az, body.feet()) >= WATER_EDGE;
-            const bool blocked = m_swims ? !water : water; // no se mete donde no puede estar
+            const bool blocked = m_skates ? false : m_swims ? !water : water; // no se mete donde no puede estar
             body.velocity.x = blocked ? 0.0f : vx;
             body.velocity.z = blocked ? 0.0f : vz;
             return;
@@ -349,7 +368,7 @@ class CaptureTarget {
         if (m_walking && !m_leaving) {
             const float ax = body.position.x + std::sin(m_yaw) * 1.5f, az = body.position.z + std::cos(m_yaw) * 1.5f;
             const float here = world.waterDepth(body.position.x, body.position.z, body.feet()), ahead = world.waterDepth(ax, az, body.feet());
-            const bool bad = m_airborne ? false : m_swims ? (ahead < WATER_EDGE && here >= WATER_EDGE) : (ahead > WATER_EDGE && ahead > here);
+            const bool bad = (m_airborne || m_skates) ? false : m_swims ? (ahead < WATER_EDGE && here >= WATER_EDGE) : (ahead > WATER_EDGE && ahead > here);
             if (bad) {
                 m_heading = std::atan2(m_home.x - body.position.x, m_home.y - body.position.z);
                 m_wanderTimer = RandomUtil::range(0.5f, 1.5f);
@@ -385,7 +404,7 @@ class CaptureTarget {
     int m_level = 1;
     bool m_shiny = false;
     bool m_swims = false;
-    bool m_floats = false, m_flies = false, m_airborne = false;
+    bool m_floats = false, m_flies = false, m_skates = false, m_glides = false, m_airborne = false;
     float m_flightClock = 0.0f;
     bool m_surface = false;     // flota en la superficie (el pescado)
     float m_diveFraction = 0.5f;

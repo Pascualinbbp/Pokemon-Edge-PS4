@@ -9,7 +9,7 @@
 #include "../world/state/inventory.hpp"
 
 // Avisos grandes en pantalla.
-enum class Notice { NONE, CAPTURED, ESCAPED, LUCKY, SUPER_LUCKY, OUT_OF_STOCK, REWARD, LEVEL_UP, FAINTED };
+enum class Notice { NONE, CAPTURED, ESCAPED, LUCKY, SUPER_LUCKY, OUT_OF_STOCK, REWARD, LEVEL_UP, FAINTED, INFO };
 
 // Nombre que se dibuja sobre un pokémon (posición en el mundo, sobre su cabeza).
 struct NameTag {

@@ -40,7 +40,7 @@ jobs:
           CFLAGS="--target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -c -O2 -w -D__ORBIS__ -DIMGUI_DISABLE_TIME_FUNCTIONS -isysroot $TC -isystem $TC/include"
           mkdir -p build/tp
           for f in $(find app/utils/imgui -name '*.cpp'); do
-            clang++ $CFLAGS -std=c++17 -isystem $TC/include/c++/v1 -I . -include app/utils/core/imguiAssert.hpp -I app/utils/imgui -o "build/tp/$(echo $f | tr / _).o" $f || exit 1
+            clang++ $CFLAGS -std=gnu++17 -isystem $TC/include/c++/v1 -I . -include app/utils/core/imguiAssert.hpp -I app/utils/imgui -o "build/tp/$(echo $f | tr / _).o" $f || exit 1
           done
           clang $CFLAGS -DSQLITE_OMIT_LOAD_EXTENSION -DSQLITE_THREADSAFE=1 -DSQLITE_TEMP_STORE=3 -o build/tp/sqlite3.o app/utils/sqlite/sqlite3.c || exit 1
           AR=$(command -v llvm-ar || command -v ar || true)

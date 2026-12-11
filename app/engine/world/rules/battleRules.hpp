@@ -57,6 +57,7 @@ namespace BattleRules {
         int statusTurns = 0;   // turnos que le quedan a un estado pasajero
         MoveRules::Slots moves = { -1, -1, -1, -1 };
         MoveRules::Slots pp = { 0, 0, 0, 0 };
+        int charging = -1, chargeTarget = -1; // movimiento de carga (Rayo Solar) a medias: el próximo turno está fijado
         int lastMove = -1;     // hueco del último movimiento que usó (Oxidado)
         int abilityId = -1, heldId = -1;
         bool protecting = false;
