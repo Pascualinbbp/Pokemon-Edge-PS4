@@ -32,7 +32,7 @@ namespace Platform {
         inline size_t directSize = 0;
         inline off_t directOffset = 0;
         inline void* directBase = nullptr;
-        inline OrbisKernelEqueue flipQueue = nullptr;
+        inline OrbisKernelEqueue flipQueue = 0;
         inline bool quit = false;
     }
 

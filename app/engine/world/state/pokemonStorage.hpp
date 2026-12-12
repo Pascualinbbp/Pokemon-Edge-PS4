@@ -28,6 +28,7 @@ struct OwnedPokemon {
     int nature = 0;                 // naturaleza (id de nature; 0 = ninguna: neutra). El jugador puede cambiarla cuando quiera
     int xp = 0;                     // experiencia hacia el siguiente nivel (no se guarda)
     int hp = -1;                    // PS actuales (-1 = al máximo); 0 = debilitado
+    int variant = -1;               // distribución de estadísticas base (solo especies con variantes, como Tyrogue): -1 = aún sin tirar
     int abilityId = -1;             // habilidad activa de este ejemplar (id de ability; -1 = aún sin tirar: se elige al azar entre las de su especie al guardarlo)
     int heldItemId = -1;            // objeto equipable que lleva (id de item; -1 = ninguno)
     MoveRules::Slots moves = { -1, -1, -1, -1 }; // movimientos que conoce (id de move; -1 = hueco)
@@ -127,12 +128,12 @@ class PokemonStorage {
     }
     int maxHp(const OwnedPokemon& owned) const {
         const PokemonSpecies* species = m_data->speciesById(owned.speciesId);
-        return species ? PokemonRules::maxHp(*species, owned.level, owned.ivs[0], owned.evs[0]) : 1;
+        return species ? PokemonRules::maxHp(*species, owned.level, owned.ivs[0], owned.evs[0], owned.variant) : 1;
     }
     // Estadística 'stat' (orden de BaseStats: 0 = PS) real de un pokémon: base, nivel, IV, EV y naturaleza.
     int statOf(const OwnedPokemon& owned, int stat) const {
         const PokemonSpecies* species = m_data->speciesById(owned.speciesId);
-        return species ? StatRules::of(species->stats, stat, owned.level, owned.ivs[static_cast<size_t>(stat)], owned.evs[static_cast<size_t>(stat)], m_data->nature(owned.nature)) : 1;
+        return species ? StatRules::ofSpecies(*species, owned.variant, stat, owned.level, owned.ivs[static_cast<size_t>(stat)], owned.evs[static_cast<size_t>(stat)], m_data->nature(owned.nature)) : 1;
     }
     // Rango de potencial de un pokémon (por los topes de IV).
     IvRules::Rank rankOf(const OwnedPokemon& owned) const { return IvRules::rank(owned.ivCaps); }
@@ -284,13 +285,15 @@ class PokemonStorage {
         ++owned->level;
         if (owned->hp >= 0 && hpBefore > 0) owned->hp = hpBefore + (std::max)(0, maxHp(*owned) - maxBefore); // el aumento de PS máximos también sube los actuales
         dexProgress.leveled(owned->speciesId, owned->level);
-        if (MoveRules::attemptsAt(owned->level)) { const int learned = attemptLearn(*owned); if (learned >= 0) m_learnedNow.push_back({ owned->speciesId, learned }); }
         const PokemonSpecies* species = m_data->speciesById(owned->speciesId);
-        const Evolution* evolution = species ? species->levelEvolution(owned->level, RandomUtil::range(0.0f, 1.0f)) : nullptr;
+        if (species && !species->learnset.empty()) { for (const int id : learnFromList(*owned, *species, owned->level, true)) m_learnedNow.push_back({ owned->speciesId, id }); }
+        else if (MoveRules::attemptsAt(owned->level)) { const int learned = attemptLearn(*owned); if (learned >= 0) m_learnedNow.push_back({ owned->speciesId, learned }); }
+        const Evolution* evolution = species ? species->levelEvolution(owned->level, RandomUtil::range(0.0f, 1.0f), owned->variant) : nullptr;
         if (evolution && m_data->speciesById(evolution->toId)) {
             owned->speciesId = evolution->toId;
             if (const PokemonSpecies* next = m_data->speciesById(owned->speciesId)) owned->abilityId = m_data->abilityFor(*next, owned->abilityId); // conserva la suya si la nueva especie también la tiene
             markDex(owned->speciesId, DEX_CAUGHT);
+            if (const PokemonSpecies* next = m_data->speciesById(owned->speciesId)) for (const int id : learnFromList(*owned, *next, owned->level, false)) m_learnedNow.push_back({ owned->speciesId, id }); // lo que ya le tocaba a su nueva etapa
             return LevelResult::EVOLVED;
         }
         return LevelResult::LEVELED;
@@ -362,8 +365,34 @@ class PokemonStorage {
     }
     // Movimientos iniciales de uno recién creado: el primero siempre, y uno más por cada LEARN_EVERY niveles que ya tiene. Los cuatro primeros los lleva
     // puestos; el resto queda desbloqueado.
+    // Aprende de la lista de movimientos de la especie: los de ese nivel (exact) o todos los de nivel igual o inferior que aún no conoce. Devuelve los nuevos.
+    std::vector<int> learnFromList(OwnedPokemon& owned, const PokemonSpecies& species, int level, bool exact) const {
+        std::vector<std::pair<int, int>> entries;
+        for (const auto& entry : species.learnset) if ((exact ? entry.second == level : entry.second <= level) && !MoveRules::contains(owned.unlocked, entry.first)) entries.push_back({ entry.second, entry.first });
+        std::stable_sort(entries.begin(), entries.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+        std::vector<int> learned;
+        for (const auto& entry : entries) {
+            owned.unlocked.push_back(entry.second);
+            learned.push_back(entry.second);
+            const int slot = MoveRules::freeSlot(owned.moves);
+            if (slot >= 0) { owned.moves[static_cast<size_t>(slot)] = entry.second; owned.pp[static_cast<size_t>(slot)] = -1; }
+        }
+        return learned;
+    }
+    // Pokémon recién creado: lleva puestos los cuatro últimos movimientos que le tocan por su nivel (el resto queda desbloqueado).
+    void startingMoves(OwnedPokemon& owned, const PokemonSpecies& species) const {
+        std::vector<std::pair<int, int>> entries;
+        for (const auto& entry : species.learnset) if (entry.second <= owned.level) entries.push_back({ entry.second, entry.first });
+        std::stable_sort(entries.begin(), entries.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+        for (const auto& entry : entries) if (!MoveRules::contains(owned.unlocked, entry.second)) owned.unlocked.push_back(entry.second);
+        const size_t from = entries.size() > static_cast<size_t>(MoveRules::MAX_KNOWN) ? entries.size() - static_cast<size_t>(MoveRules::MAX_KNOWN) : 0;
+        for (size_t i = from, slot = 0; i < entries.size(); ++i, ++slot) { owned.moves[slot] = entries[i].second; owned.pp[slot] = -1; }
+    }
     void ensureMoves(OwnedPokemon& owned) const {
+        const PokemonSpecies* species = m_data->speciesById(owned.speciesId);
+        if (species && owned.variant < 0) owned.variant = species->variants.empty() ? 0 : RandomUtil::integer(0, static_cast<int>(species->variants.size()) - 1); // Tyrogue: una de sus tres distribuciones al azar
         if (MoveRules::known(owned.moves) > 0 || !owned.unlocked.empty()) return;
+        if (species && !species->learnset.empty()) { startingMoves(owned, *species); if (MoveRules::known(owned.moves) > 0) return; }
         for (int i = 0, n = 1 + owned.level / MoveRules::LEARN_EVERY; i < n; ++i) {
             if (attemptLearn(owned, i == 0) < 0) break; // el primero siempre hace daño
         }
@@ -601,7 +630,8 @@ class PokemonStorage {
                              (ball ? ball->name : std::string()) + SEPARATOR + (owned.analyzed ? "1" : "0") + SEPARATOR +
                              join(owned.ivs) + SEPARATOR + join(owned.ivCaps) + SEPARATOR + std::to_string(owned.hp) + SEPARATOR +
                              (held ? held->name : std::string()) + SEPARATOR + moveNames(owned.moves) + SEPARATOR + moveNames(owned.unlocked) + SEPARATOR +
-                             join(owned.evs) + SEPARATOR + (nature ? nature->name : std::string()) + SEPARATOR + (m_data->ability(owned.abilityId) ? m_data->ability(owned.abilityId)->name : std::string()));
+                             join(owned.evs) + SEPARATOR + (nature ? nature->name : std::string()) + SEPARATOR + (m_data->ability(owned.abilityId) ? m_data->ability(owned.abilityId)->name : std::string()) +
+                             SEPARATOR + std::to_string(owned.variant));
         }
         return result;
     }
@@ -635,6 +665,7 @@ class PokemonStorage {
         owned.abilityId = m_data->abilityFor(species, owned.abilityId); // partidas antiguas o habilidad que ya no es de su especie: una de las suyas al azar
         if (owned.nature == 0) owned.nature = m_data->randomNatureId(); // partidas antiguas: una al azar (luego se puede cambiar)
         owned.hp = field(7).empty() ? -1 : std::atoi(field(7).c_str());
+        owned.variant = field(14).empty() ? -1 : std::atoi(field(14).c_str());
         for (const HeldItem& held : m_data->heldItems) if (!field(8).empty() && held.name == field(8)) owned.heldItemId = held.id;
         owned.moves = { -1, -1, -1, -1 };
         { int slot = 0; for (const std::string& name : splitNames(field(9))) if (const Move* move = m_data->moveByName(name)) if (slot < MoveRules::MAX_KNOWN) owned.moves[slot++] = move->id; }

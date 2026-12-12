@@ -46,7 +46,7 @@ namespace StarterComponent {
             const float cell = 150.0f, gap = 22.0f, radius = 62.0f;
             const int perRow = (std::max)(1, (std::min)(count, static_cast<int>((screen.x - 120.0f + gap) / (cell + gap))));
             const int rows = (count + perRow - 1) / perRow;
-            const float w = perRow * cell + (perRow - 1) * gap + 80.0f, h = 150.0f + rows * (cell + gap) + 70.0f;
+            const float w = (std::max)(600.0f, perRow * cell + (perRow - 1) * gap + 80.0f), h = 150.0f + rows * (cell + gap) + 70.0f;
             const ImVec2 a((screen.x - w) * 0.5f, (std::max)(20.0f, (screen.y - h) * 0.5f)), b(a.x + w, a.y + h);
             GuiCards::panel(dl, a, b);
             GuiCards::text(dl, ImVec2(a.x + 30.0f, a.y + 22.0f), IM_COL32(255, 215, 90, 255), "Elige a tu pokémon inicial", 1.3f);
@@ -61,12 +61,16 @@ namespace StarterComponent {
                 const ImVec2 centre(topLeft.x + cell * 0.5f, topLeft.y + cell * 0.5f);
                 if (picked) dl->AddCircle(centre, radius + 6.0f, IM_COL32(255, 215, 90, 255), 40, 4.0f);
                 ItemIcon::creature(dl, centre, radius, id, picked ? 1.0f : 0.85f, 0.0f, false);
+                const std::string& label = offer.species[static_cast<size_t>(i)]->name;
+                GuiCards::text(dl, ImVec2(centre.x - label.size() * 4.6f, topLeft.y + cell - 26.0f), picked ? IM_COL32(255, 215, 90, 255) : IM_COL32(225, 228, 240, 255), label.c_str(), 0.95f);
             }
             const float by = b.y - 56.0f;
-            ImGui::SetCursorScreenPos(ImVec2(b.x - 400.0f, by));
+            ImGui::SetCursorScreenPos(ImVec2(b.x - 520.0f, by));
             if (GuiCards::button("##starterBack", "VOLVER", ImVec2(170.0f, 40.0f), true, IM_COL32(110, 60, 60, 255))) { detail::reset(); return true; }
-            ImGui::SetCursorScreenPos(ImVec2(b.x - 210.0f, by));
-            if (GuiCards::button("##starterOk", "ELEGIR", ImVec2(170.0f, 40.0f), detail::selected >= 0, IM_COL32(40, 150, 120, 255))) {
+            ImGui::SetCursorScreenPos(ImVec2(b.x - 330.0f, by));
+            std::string okLabel = "ELEGIR";
+            for (const PokemonSpecies* sp : offer.species) if (sp->id == detail::selected) okLabel = "ELEGIR A " + sp->name;
+            if (GuiCards::button("##starterOk", okLabel.c_str(), ImVec2(290.0f, 40.0f), detail::selected >= 0, IM_COL32(40, 150, 120, 255))) {
                 engine.starterChoose(detail::selected);
                 detail::reset();
                 return true;

@@ -1,6 +1,10 @@
-[← Volver al índice](../README.md)
+# Interfaz
 
-# Interfaz (GUI)
+> Estados, componentes, entrada y estilo.
+
+`Documentación / Diseño técnico`
+
+---
 
 Código en `app/gui/`: `window`, `components`, `style` y `gameState.hpp`.
 
@@ -78,8 +82,8 @@ Cada componente tiene una función `render(...)` que recibe el estado y devuelve
 
 ## Autoguardado y aviso
 
-`MainWindow` lleva el temporizador de autoguardado (cada 30 s; primero a los 10 s) y la opacidad del aviso `Guardando...`, que se pasa al HUD. Ver [Guardado de partidas](guardado.md).
+`MainWindow` lleva el temporizador de autoguardado (cada 30 s; primero a los 10 s) y la opacidad del aviso `Guardando...`, que se pasa al HUD. Ver [Guardado de partidas](06-guardado.md).
 
 ---
 
-[← Volver al índice](../README.md) · Anterior: [Motor de juego](motor.md) · Siguiente: [Compilación y releases](compilacion.md)
+Anterior: [Render 3D](12-render.md)  |  [Índice](../README.md)  |  Siguiente: [Base de datos](20-base-de-datos.md)

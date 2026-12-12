@@ -1,0 +1,56 @@
+# Render 3D
+
+> Lista de dibujo, sombras, niveles de detalle y rendimiento.
+
+`Documentación / Diseño técnico`
+
+---
+
+## Lista única de dibujo
+
+Cada fotograma, `collect()` describe el mundo como una lista de `Draw` (malla, matriz, tinte, si proyecta sombra). La misma lista alimenta el mapa de sombras y la pantalla, de modo que todo proyecta y recibe sombras con la misma lógica.
+
+## Orden por fotograma
+
+1. Mapa de sombras.
+2. Cielo.
+3. Suelo y objetos.
+4. Interfaz.
+
+## Mallas y shaders
+
+- Mallas generadas por código: suelo en tablero, jugador (cápsula), cubo, esfera (Pokéball) y estrella extruida.
+- HLSL embebido en el propio `.cpp`, compilado al iniciar (`D3dUtil::compileShader`).
+- Iluminación: luz ambiente hemisférica más luz directa con sombra. El alfa del tinte es el brillo propio del objeto.
+- Cielo: triángulo a pantalla completa con degradado, sol, luna, estrellas y tinte cálido de amanecer y atardecer.
+
+## Niveles de detalle de los árboles
+
+Cada árbol tiene mallas por nivel (`<id>_<etapa>.glb`, `_mid`, `_lod`) que se eligen por distancia a la cámara. Las distancias de cambio son menores en PS4 que en Windows.
+
+| Plataforma | Cambio a detalle medio | Cambio a detalle bajo |
+|---|---|---|
+| Windows | 20 m | 52 m |
+| PS4 | 14 m | 36 m |
+
+El comportamiento del árbol (colisión, tala, crecimiento) no depende del nivel de detalle: solo cambia la malla dibujada.
+
+## Sombras
+
+- **Mapa de sombras:** 3072x3072, proyección ortográfica fija desde la luz activa (sol o luna), filtrado 3x3 con comparación por hardware.
+- **Mallas de sombra:** los árboles de etapa 2 y 3 proyectan sombra con una malla propia simplificada (`<id>_<etapa>_shadow.glb`, unos 1100 triángulos de media, derivada del nivel `_lod`). Si falta el archivo se usa `_lod`. La malla es fija, sin cambios por distancia, para que la sombra no parpadee al acercarse o alejarse.
+- **Coste:** el pase de sombras en un bosque pasó de 300.000-1.300.000 triángulos por fotograma a unos 80.000-150.000.
+- **Cuevas:** al estar bajo tierra solo proyectan sombra los objetos dentro de una banda vertical alrededor de la cámara (hasta 3,5 por encima y 8 por debajo). En superficie se descartan los objetos más de 14 por debajo. Así las sombras de los árboles de la superficie no caen dentro de las cuevas.
+- **Histéresis:** la detección de cueva usa dos umbrales de oscuridad (entrar a 0,55, salir a 0,30) para que el filtro no alterne en la frontera.
+
+## Precarga
+
+Los modelos de árbol hasta el nivel 3 se precargan al entrar en el mundo para evitar tirones al verlos por primera vez.
+
+## Estilos
+
+Constantes de aspecto de cofres, nodos y Pokéballs: `ChestStyle`, `ResourceStyle`, `PokeballStyle` (único sitio donde se definen).
+
+---
+
+Anterior: [Motor de juego](11-motor.md)  |  [Índice](../README.md)  |  Siguiente: [Interfaz](13-interfaz.md)

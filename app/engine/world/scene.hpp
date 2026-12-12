@@ -374,6 +374,7 @@ struct Scene {
         storage.add(owned, sentToPc);
         starterChosen = true;
         starterMachine.choose(speciesId);
+        showNotice(Notice::INFO, "Tu pokémon inicial es " + species->name + ".");
     }
 
     // Lo que ofrece Oak al jugador: las pokéballs que quedan en la máquina. 'late': al hablar con él ya no quedaba ninguna.
@@ -495,7 +496,7 @@ struct Scene {
             s.interactTarget = &m_data->chests[chests.entities[ia.index].typeIndex()].name;
         } else if (ia.kind == Interaction::PLOT) {
             s.interactVerb = PLANT_VERB;
-            const std::vector<int> seedCrops = availableSeeds(plots[ia.index].type);
+            const std::vector<int> seedCrops = availableSeeds(plots[ia.index].type, plotLevel(plots[ia.index]));
             const Material* seeds = seedCrops.size() == 1 ? seedMaterial(seedCrops.front()) : nullptr;
             s.interactTarget = seeds ? &seeds->name : &PLOT_NAME;
         } else if (ia.kind == Interaction::NODE) {
@@ -2218,10 +2219,12 @@ struct Scene {
     static float growSecondsOf(const Plantable& plant, const ResourceNodeType& type) { return plant.growSeconds > 0 ? static_cast<float>(plant.growSeconds) : static_cast<float>(type.growSeconds); }
 
     // Plantas (ids de nodo) de las que el jugador tiene semillas y que se siembran en ese tipo de estación.
-    std::vector<int> availableSeeds(int stationTypeId) const {
+    // Nivel de la estación a la que pertenece un hueco (los árboles que se pueden plantar dependen de él).
+    int plotLevel(const Crops::Plot& plot) const { return plot.station >= 0 && plot.station < static_cast<int>(home.stations.size()) ? home.stations[static_cast<size_t>(plot.station)].level : 1; }
+    std::vector<int> availableSeeds(int stationTypeId, int stationLevel = 1000) const {
         std::vector<int> crops;
         for (const Plantable& plant : m_data->plantables) {
-            if (plant.stationTypeId != stationTypeId) continue;
+            if (plant.stationTypeId != stationTypeId || plant.minLevel > stationLevel) continue;
             const Item* seeds = seedItem(plant.nodeId);
             if (seeds && inventory.count(seeds->id) > 0 && Crops::typeIndexOf(*m_data, plant.nodeId) >= 0) crops.push_back(plant.nodeId);
         }
@@ -2234,7 +2237,7 @@ struct Scene {
         std::vector<SeedChoice> choices;
         const bool valid = m_pendingPlot >= 0 && m_pendingPlot < static_cast<int>(plots.size());
         if (!valid) return choices;
-        for (const int crop : availableSeeds(plots[static_cast<size_t>(m_pendingPlot)].type)) {
+        for (const int crop : availableSeeds(plots[static_cast<size_t>(m_pendingPlot)].type, plotLevel(plots[static_cast<size_t>(m_pendingPlot)]))) {
             const Item* item = seedItem(crop);
             choices.push_back({ crop, item, item->name, inventory.count(item->id) });
         }
@@ -2254,7 +2257,7 @@ struct Scene {
     private:
     void sow(int plotIndex, bool byPlayer = true) {
         Crops::Plot& plot = plots[static_cast<size_t>(plotIndex)];
-        const std::vector<int> seeds = availableSeeds(plot.type);
+        const std::vector<int> seeds = availableSeeds(plot.type, plotLevel(plot));
         if (std::find(seeds.begin(), seeds.end(), m_seedCrop) == seeds.end()) return;
         ResourceNode& node = nodes[static_cast<size_t>(plot.node)];
         const Item* item = seedItem(m_seedCrop);
@@ -2311,7 +2314,7 @@ struct Scene {
             else startDuel(m_interaction.index);
         }
         else if (m_interaction.kind == Interaction::PLOT) {
-            const std::vector<int> seeds = availableSeeds(plots[m_interaction.index].type);
+            const std::vector<int> seeds = availableSeeds(plots[m_interaction.index].type, plotLevel(plots[m_interaction.index]));
             if (plots[m_interaction.index].plan < 0 && seeds.size() == 1) { m_seedCrop = seeds.front(); sow(m_interaction.index); }
             else if (plots[m_interaction.index].plan >= 0 || seeds.size() > 1) { m_pendingPlot = m_interaction.index; seedRequested = true; } // varias semillas: la interfaz deja elegir
         }
@@ -3066,7 +3069,7 @@ struct Scene {
     int rivalLevel() const { return (std::clamp)(RandomUtil::integer(m_trainerBase - 1, m_trainerBase + 1), 2, PlayerProgress::MAX_LEVEL); }
     int leadLevel() const { const OwnedPokemon* lead = storage.active(); return lead ? lead->level : 5; }
 
-    static BattleRules::OwnedLike likeOf(const OwnedPokemon& o, int source) { return { o.speciesId, o.level, o.shiny, o.hp, o.heldItemId, o.moves, o.pp, o.ivs, o.evs, o.nature, source, o.abilityId, o.xp }; }
+    static BattleRules::OwnedLike likeOf(const OwnedPokemon& o, int source) { return { o.speciesId, o.level, o.shiny, o.hp, o.heldItemId, o.moves, o.pp, o.ivs, o.evs, o.nature, source, o.abilityId, o.xp, o.variant }; }
 
     // Empieza el duelo con un entrenador: en tiempo real (su pokémon sale al mundo y peleamos como contra los salvajes) o por turnos (pantalla propia).
     void startDuel(int index) {
@@ -3234,8 +3237,9 @@ struct Scene {
         std::string text = std::to_string(units) + "x " + m_data->itemName(*item) + " comprado";
         const ShopRules::Gift gift = ShopRules::giftFor(*m_data, *item, units, m_shopBought[itemId]);
         if (gift.reward && gift.count > 0) {
-            for (int i = 0; i < gift.count; ++i) giveEntry(*gift.reward);
             const Item* prize = m_data->rewardItem(*gift.reward);
+            if (prize) giveReward(prize->id, gift.count * RewardRules::quantity(*gift.reward)); // un solo aviso con el total regalado
+            else for (int i = 0; i < gift.count; ++i) giveEntry(*gift.reward);
             text += " (¡y " + std::to_string(gift.count * RewardRules::quantity(*gift.reward)) + "x " + (prize ? m_data->itemName(*prize) : std::string("regalo")) + " de regalo!)";
         }
         return text;

@@ -1,6 +1,10 @@
-[← Volver al índice](../README.md)
-
 # Referencia de archivos
+
+> Qué hace cada archivo del proyecto.
+
+`Documentación / Datos y construcción`
+
+---
 
 ## Raíz
 
@@ -43,7 +47,7 @@
 | Archivo | Descripción |
 |---|---|
 | `daoRow.hpp` | Lectura de columnas compartida (`text`, `integer`, `real`) |
-| `itemDao.hpp`, `materialDao.hpp`, `rewardDao.hpp`, `abilityDao.hpp`, `radioDao.hpp`, `resourceNodeDao.hpp`, `typeDao.hpp`… | Consultas SQL de cada tabla. Ver [Base de datos](base-de-datos.md) |
+| `itemDao.hpp`, `materialDao.hpp`, `rewardDao.hpp`, `abilityDao.hpp`, `radioDao.hpp`, `resourceNodeDao.hpp`, `typeDao.hpp`… | Consultas SQL de cada tabla. Ver [Base de datos](20-base-de-datos.md) |
 
 ## `app/data`
 
@@ -82,7 +86,7 @@
 | `world/inventory.hpp` | Inventario |
 | `world/dayCycle.hpp` | Ciclo de día y noche |
 
-Ver [Motor de juego](motor.md).
+Ver [Motor de juego](11-motor.md).
 
 ## `app/gui`
 
@@ -96,7 +100,7 @@ Ver [Motor de juego](motor.md).
 | `components/*.hpp` | Pantallas: título, menú, ranuras, carga, HUD, pausa, controles |
 | `style/*.hpp` | Paleta, maquetación, dibujo y ayudas de controles |
 
-Ver [Interfaz (GUI)](interfaz.md).
+Ver [Interfaz (GUI)](13-interfaz.md).
 
 ## `app/utils`
 
@@ -128,4 +132,4 @@ Ver [Interfaz (GUI)](interfaz.md).
 
 ---
 
-[← Volver al índice](../README.md) · Anterior: [Compilación y releases](compilacion.md)
+Anterior: [Versión PS4](31-ps4.md)  |  [Índice](../README.md)  |  Siguiente: -

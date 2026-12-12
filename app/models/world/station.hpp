@@ -65,4 +65,5 @@ struct Plantable {
     bool fruit = false;      // árbol frutal: no se tala, da fruta
     int growSeconds = 0;     // 0 = el que tenga el nodo
     int stages = 0;          // etapas de crecimiento con modelo 3D (0 = se dibuja con bloques)
+    int minLevel = 1;        // nivel de la estación a partir del cual se puede plantar
 };

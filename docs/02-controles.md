@@ -1,8 +1,12 @@
-[← Volver al índice](../README.md)
-
 # Controles
 
-El juego detecta automáticamente el dispositivo en uso (teclado y ratón, mando de Xbox o mando de PlayStation) y las ayudas en pantalla cambian solas. También se muestran en **Pausa → CONTROLES**.
+> Teclado y ratón, mando de Xbox y mando de PlayStation.
+
+`Documentación / Primeros pasos`
+
+---
+
+El juego detecta automáticamente el dispositivo en uso (teclado y ratón, mando de Xbox o mando de PlayStation) y las ayudas en pantalla cambian solas. También se muestran en **Pausa > CONTROLES**.
 
 ## Teclado y ratón
 
@@ -32,9 +36,9 @@ Los botones se asignan por posición, por lo que equivalen en cualquier mando.
 | Mover | Stick izquierdo | Stick izquierdo |
 | Correr | Pulsar stick izquierdo (L3) | L3 |
 | Cámara | Stick derecho | Stick derecho |
-| Saltar | A | ✕ |
-| Agacharse / deslizarse | B | ○ |
-| Interactuar | X | □ |
+| Saltar | A | Cruz |
+| Agacharse / deslizarse | B | Círculo |
+| Interactuar | X | Cuadrado |
 | Apuntar (modo captura, mantenido) | LT | L2 |
 | Lanzar Pokéball | RT | R2 |
 | Pokéball anterior | LB | L1 |
@@ -44,7 +48,7 @@ Los botones se asignan por posición, por lo que equivalen en cualquier mando.
 | Soltar objetivo | R3 mantenido (400 ms) | R3 mantenido |
 | Pausa | Menú | Options |
 
-**Menús con mando:** stick izquierdo o cruceta para moverse, botón inferior (A / ✕) para aceptar, botón derecho (B / ○) para volver.
+**Menús con mando:** stick izquierdo o cruceta para moverse, botón inferior (A / Cruz) para aceptar, botón derecho (B / Círculo) para volver.
 
 ## Notas
 
@@ -57,4 +61,4 @@ Los botones se asignan por posición, por lo que equivalen en cualquier mando.
 
 ---
 
-[← Volver al índice](../README.md) · Anterior: [Instalación](instalacion.md) · Siguiente: [Jugabilidad](jugabilidad.md)
+Anterior: [Instalación](01-instalacion.md)  |  [Índice](../README.md)  |  Siguiente: [Jugabilidad](03-jugabilidad.md)

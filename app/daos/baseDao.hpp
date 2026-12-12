@@ -69,8 +69,8 @@ class BaseDao {
 
     std::vector<Plantable> findPlantables() const {
         std::vector<Plantable> list;
-        for (const auto& row : SqliteUtil::executeSelect("SELECT node_id, station_type_id, COALESCE(seed_material_id, -1) AS seed_material_id, fruit, COALESCE(grow_seconds, 0) AS grow_seconds, stages FROM plantable ORDER BY station_type_id, node_id;")) {
-            list.push_back({ DaoRow::integer(row, "node_id"), DaoRow::integer(row, "station_type_id"), DaoRow::integer(row, "seed_material_id"), DaoRow::integer(row, "fruit") != 0, DaoRow::integer(row, "grow_seconds"), DaoRow::integer(row, "stages") });
+        for (const auto& row : SqliteUtil::executeSelect("SELECT node_id, station_type_id, COALESCE(seed_material_id, -1) AS seed_material_id, fruit, COALESCE(grow_seconds, 0) AS grow_seconds, stages, COALESCE(min_level, 1) AS min_level FROM plantable ORDER BY station_type_id, node_id;")) {
+            list.push_back({ DaoRow::integer(row, "node_id"), DaoRow::integer(row, "station_type_id"), DaoRow::integer(row, "seed_material_id"), DaoRow::integer(row, "fruit") != 0, DaoRow::integer(row, "grow_seconds"), DaoRow::integer(row, "stages"), (std::max)(1, DaoRow::integer(row, "min_level")) });
         }
         return list;
     }

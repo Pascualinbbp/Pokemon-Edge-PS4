@@ -1,4 +1,14 @@
-# Instalación (PS4)
+# Instalación
+
+> Requisitos, descarga, primer arranque, carpetas y desinstalación.
+
+`Documentación / Primeros pasos`
+
+---
+
+## Descarga
+
+Última versión: [PokemonEdge.pkg](https://github.com/Pascualinbbp/Pokemon-Edge-PS4/releases/latest/download/PokemonEdge.pkg). Versión actual del juego: 0.0.2. Repositorio: https://github.com/Pascualinbbp/Pokemon-Edge-PS4.
 
 ## Requisitos
 - PS4 con GoldHEN activo y FTP de GoldHEN (puerto 2121) o USB.
@@ -15,3 +25,7 @@
 
 ## Desinstalar
 Borra el juego desde el menú principal de la PS4. Para borrar partidas y registros, elimina `/data/pokemon_edge` por FTP.
+
+---
+
+Anterior: -  |  [Índice](../README.md)  |  Siguiente: [Controles](02-controles.md)

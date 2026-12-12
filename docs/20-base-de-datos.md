@@ -1,6 +1,10 @@
-[← Volver al índice](../README.md)
-
 # Base de datos
+
+> Tablas, scripts SQL, datos iniciales y cifrado.
+
+`Documentación / Datos y construcción`
+
+---
 
 Los datos de juego viven en **Neon (PostgreSQL)**. En cada compilación, GitHub Actions los vuelca (secret `NEON_DATABASE_URL`) a una base **SQLite** que se empaqueta en el `.pkg` (`data/pokemonEdge.db`); `DatabaseManager::loadGameData` la lee una sola vez y el motor solo recibe un `GameData`. Los DAO (`app/daos`) leen con `SqliteUtil` y siempre con `ORDER BY`.
 
@@ -40,7 +44,7 @@ Equipables (categoría 9): efectos `HOLD_EXP_SHARE`, `HOLD_QUICK_CLAW`, `HOLD_RA
 
 ## Cómo se reparte `item` en el código
 
-Cada fila se clasifica por su efecto: `CAPTURE` → `PokeballType`; `HEAL`/`HEAL_PERCENT`/`REVIVE`/`LEVEL`/`IV`/`IV_CAP`/`IV_MAX` → `TrainingItem`; `EVOLVE` → piedra evolutiva. Los materiales y las herramientas entran en el inventario con ids `1000 + id` y `2000 + id`. `CAPTURE_EXCLUSIVE` es la bola del pokémon inicial (no es un objeto).
+Cada fila se clasifica por su efecto: `CAPTURE` -> `PokeballType`; `HEAL`/`HEAL_PERCENT`/`REVIVE`/`LEVEL`/`IV`/`IV_CAP`/`IV_MAX` -> `TrainingItem`; `EVOLVE` -> piedra evolutiva. Los materiales y las herramientas entran en el inventario con ids `1000 + id` y `2000 + id`. `CAPTURE_EXCLUSIVE` es la bola del pokémon inicial (no es un objeto).
 
 ## Assets según la base de datos
 
@@ -73,14 +77,8 @@ Los modelos de las herramientas llevan el nivel en el nombre (`items/herramienta
 - `pokemon_ability (pokemon_id, ability_id)`: activas posibles de la especie; cada ejemplar sale con una y la conserva (la misma especie puede tener distintas).
 - Ternura (id 11, efecto 132): al entrar baja un nivel el ataque especial de los rivales.
 
-## Cambios v76
-- Una sola habilidad por pokémon: `pokemon_ability` (pokemon_id, ability_id) lista las posibles; `pokemon.ability_id` y `pokemon.passive_id` ya no existen.
-- Reglas del motor por especie (iguales para todos): `pokemon.floats`, `flies`, `breathes_water`, `glows`, `swims` (0/1).
-- `weather.type_id`: tipo que adopta un pokémon con una habilidad de efecto `WEATHER_TYPE` (Castform, habilidad Pronóstico).
-- Estadísticas base: 320/440/560 (3 fases), 380/560 (2 fases), 560 (sin evolución).
-- Eliminada `station_build_cost` (sin uso).
+El detalle de cada versión está en el [Historial de la base de datos](21-historial-base-de-datos.md).
 
-## Cambios v78
-- `pokemon.skates` (patina sobre el agua: Surskit) y `pokemon.glides` (planea: Gligar, Gliscor); Masquerain vuela, Mantine no.
-- Etiqueta de movimiento `Carga` (id 12): Rayo Solar carga un turno y golpea en el siguiente (sin carga con sol).
-- Whismur, Loudred y Exploud: hada/sonido. Sin arbustos de bayas en cuevas. Estadísticas por fase renormalizadas y comprobadas (320/380/440/560).
+---
+
+Anterior: [Interfaz](13-interfaz.md)  |  [Índice](../README.md)  |  Siguiente: [Historial de la base de datos](21-historial-base-de-datos.md)

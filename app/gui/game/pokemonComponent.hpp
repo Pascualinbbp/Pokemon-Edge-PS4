@@ -427,9 +427,9 @@ namespace PokemonComponent {
             int sum = 0;
             for (int i = 0; i < 6; ++i) {
                 const int stat = ORDER[i];
-                const int lv = owned.level;
+                const int lv = species.statLevel(owned.level);
                 const float top = static_cast<float>(stat == 0 ? StatRules::hp(static_cast<int>(MAX_STAT), lv, 31, 252) : StatRules::stat(static_cast<int>(MAX_STAT), lv, 31, 252, 110));
-                const int plain = stat == 0 ? StatRules::hp(species.stats.at(stat), lv, 0, 0) : StatRules::stat(species.stats.at(stat), lv, 0, 0);
+                const int plain = stat == 0 ? StatRules::hp(species.statsFor(owned.variant).at(stat), lv, 0, 0) : StatRules::stat(species.statsFor(owned.variant).at(stat), lv, 0, 0);
                 base[i] = static_cast<float>(plain) / top;
                 grown[i] = static_cast<float>(storage.statOf(owned, stat)) / top;
                 sum += storage.statOf(owned, stat);
@@ -468,7 +468,7 @@ namespace PokemonComponent {
                     if (GuiCards::button("##vitamin", "+", ImVec2(BUTTON_W, line), can, IM_COL32(230, 140, 40, 255)) && storage.trainIv(selection.inTeam, selection.index, stat, vitaminTraining->amount)) inventory.add(vitamin->id, -1);
                     ImGui::PopID();
                 }
-                const int plain = StatRules::of(species.stats, stat, owned.level, 0, 0, nullptr);
+                const int plain = StatRules::ofSpecies(species, owned.variant, stat, owned.level, 0, 0, nullptr);
                 std::snprintf(numbers[0], sizeof(numbers[0]), "%d", plain);
                 std::snprintf(numbers[1], sizeof(numbers[1]), " - ");
                 std::snprintf(numbers[2], sizeof(numbers[2]), "%d", storage.statOf(owned, stat));

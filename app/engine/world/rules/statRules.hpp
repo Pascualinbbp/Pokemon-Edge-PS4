@@ -42,8 +42,15 @@ namespace StatRules {
 
     inline int stat(int base, int level, int iv, int ev, int percent = 100) { return ((((2 * base + iv + ev / 4) * level) / 100 + 5) * percent) / 100; }
 
+    // Estadística de un ejemplar: usa las estadísticas base de su variante y el nivel solo hasta el tope de su etapa evolutiva.
+    inline int ofSpecies(const PokemonSpecies& species, int variant, int index, int level, int iv, int ev, const Nature* nature);
+
     // Estadística 'index' (orden de BaseStats) de una especie con esos IV, EV y naturaleza.
     inline int of(const BaseStats& base, int index, int level, int iv, int ev, const Nature* nature) {
         return index == 0 ? hp(base.at(0), level, iv, ev) : stat(base.at(index), level, iv, ev, naturePercent(nature, index));
+    }
+
+    inline int ofSpecies(const PokemonSpecies& species, int variant, int index, int level, int iv, int ev, const Nature* nature) {
+        return of(species.statsFor(variant), index, species.statLevel(level), iv, ev, nature);
     }
 }

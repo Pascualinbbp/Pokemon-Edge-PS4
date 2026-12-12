@@ -1,6 +1,10 @@
-[← Volver al índice](../README.md)
-
 # Motor de juego
+
+> Física, escena, cámara, jugador y captura.
+
+`Documentación / Diseño técnico`
+
+---
 
 Código en `app/engine/`: `core`, `physics`, `world` y `render`.
 
@@ -54,7 +58,7 @@ Reúne todos los elementos del mundo y la lógica de cada frame:
 | `pokeball.hpp` | `Pokeball` (esfera con física propia) y `PokeballStyle::color` |
 | `captureRules.hpp` | Bonificaciones, lanzamientos con suerte, `roll`, `percent`, `isBehind` |
 | `captureTarget.hpp` | Objetivo (cubo): estados IDLE / CAPTURING / HIDDEN, hitbox, raycast, reaparición |
-| `captureSequence.hpp` | Animación de captura: ABSORB → SETTLE → WOBBLE → CLICK / BREAK → DONE |
+| `captureSequence.hpp` | Animación de captura: ABSORB -> SETTLE -> WOBBLE -> CLICK / BREAK -> DONE |
 | `chest.hpp`, `chestRules.hpp`, `chestSpawn.hpp` | Cofre, azar (`pickType`, `pickReward`) y puntos de aparición |
 | `resourceNode.hpp`, `resourceSpawn.hpp` | Nodo de recolección (golpes, sacudida, desvanecido) y puntos de aparición |
 | `spawnField.hpp` | Aparición genérica en puntos fijos con temporizador de reaparición |
@@ -63,18 +67,8 @@ Reúne todos los elementos del mundo y la lógica de cada frame:
 
 Cómo añadir un tipo de entidad con aparición en puntos fijos: tener `spot()` y `finished()`, y usar `SpawnField<T>` con una función `make(spot)` (ver `ChestSpawn` y `ResourceSpawn`).
 
-## Render 3D (`render/renderer3D.*`)
-
-- **Lista única de dibujo:** cada frame, `collect()` describe todo el mundo como una lista de `Draw` (malla, matriz, tinte, si proyecta sombra). La misma lista se dibuja en el mapa de sombras y en pantalla, así todo proyecta y recibe sombras con la misma lógica.
-- **Mallas generadas por código:** suelo en tablero, jugador (cápsula), cubo, esfera (Pokéball) y estrella extruida.
-- **Sombras:** mapa de sombras de 3072×3072 con proyección ortográfica fija que cubre todo el mundo, desde la luz activa (sol o luna); filtrado 3×3 con comparación por hardware.
-- **Cielo:** triángulo a pantalla completa con degradado, sol, luna, estrellas parpadeantes y tinte cálido de amanecer y atardecer.
-- **Iluminación:** luz ambiente hemisférica + luz directa con sombra. El alfa del tinte es el brillo propio del objeto.
-- **Shaders:** HLSL embebido en el propio `.cpp`, compilado al iniciar (`D3dUtil::compileShader`).
-- **Orden por frame:** mapa de sombras → cielo → suelo y objetos.
-
-Constantes de aspecto de cofres, nodos y Pokéballs: `ChestStyle`, `ResourceStyle`, `PokeballStyle` (único sitio donde se definen).
+El dibujo 3D tiene su propio apartado: [Render 3D](12-render.md).
 
 ---
 
-[← Volver al índice](../README.md) · Anterior: [Arquitectura](arquitectura.md) · Siguiente: [Interfaz (GUI)](interfaz.md)
+Anterior: [Arquitectura](10-arquitectura.md)  |  [Índice](../README.md)  |  Siguiente: [Render 3D](12-render.md)

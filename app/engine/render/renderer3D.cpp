@@ -52,11 +52,11 @@ namespace {
     // Mapa de sombras: una proyección ortográfica centrada en el jugador (el mundo es enorme) cuyo centro salta de texel en
     // texel, así las sombras no "nadan" al moverse. Vista desde la dirección de la luz activa.
 #if defined(__ORBIS__) // la PS4 dibuja por software: el modelo completo se queda en un radio menor
-    constexpr float kLod1 = 22.0f, kLodBand1 = 4.0f; // árboles: completo hasta ~22 m, medio (_mid) hasta ~48 m y lejano (_lod) más allá; el cambio se funde en bandas
-    constexpr float kLod2 = 48.0f, kLodBand2 = 6.0f;
+    constexpr float kLod1 = 14.0f, kLodBand1 = 3.0f; // árboles: completo hasta ~22 m, medio (_mid) hasta ~48 m y lejano (_lod) más allá; el cambio se funde en bandas
+    constexpr float kLod2 = 36.0f, kLodBand2 = 5.0f;
 #else
-    constexpr float kLod1 = 32.0f, kLodBand1 = 5.0f; // árboles: completo hasta ~32 m, medio (_mid) hasta ~70 m y lejano (_lod) más allá; el cambio se funde en bandas
-    constexpr float kLod2 = 70.0f, kLodBand2 = 8.0f;
+    constexpr float kLod1 = 20.0f, kLodBand1 = 4.0f; // árboles: completo hasta ~32 m, medio (_mid) hasta ~70 m y lejano (_lod) más allá; el cambio se funde en bandas
+    constexpr float kLod2 = 52.0f, kLodBand2 = 6.0f;
 #endif
     constexpr float kNodeDrawRange = 90.0f; // los materiales de recolección más lejos no se dibujan
     constexpr float kCaveDrawRange = 90.0f; // las galerías (y su decorado) más lejos no se dibujan
@@ -69,7 +69,7 @@ namespace {
     constexpr float kShadowHalfExtent = 64.0f;
 #endif
     constexpr float kShadowCasterRange = kShadowHalfExtent * 0.92f; // los árboles más lejos del foco no proyectan sombra (ya cae fuera del mapa o en su borde fundido)
-    constexpr float kShadowFullLod = 12.0f;    // solo los árboles tan cerca del foco proyectan su sombra con el modelo medio; el resto con el más simple (la sombra no cambia de forma con la distancia a la cámara)
+    constexpr float kShadowFullLod = 12.0f; // (sin uso: la sombra de los árboles usa una única malla)    // solo los árboles tan cerca del foco proyectan su sombra con el modelo medio; el resto con el más simple (la sombra no cambia de forma con la distancia a la cámara)
     constexpr float kLightDistance = 400.0f;
     constexpr float kLightDepth = 500.0f;      // profundidad total del volumen de sombras (cubre desde el mar hasta la isla del cielo)
     constexpr float kFarPlane = 700.0f;
@@ -1129,7 +1129,8 @@ const RenderModel* Renderer3D::treeModel(int typeId, int stage, int level) {
     if (found != m_treeModels.end()) return found->second;
     const std::string name = "trees/" + std::to_string(typeId) + "_" + std::to_string(stage);
     const RenderModel* model = nullptr;
-    if (level >= 2) model = m_models.get(m_device, name + "_lod", false);
+    if (level >= 3) model = m_models.get(m_device, name + "_shadow", false); // sombra: malla simplificada (~1000 triángulos) fija a cualquier distancia
+    if (!model && level >= 2) model = m_models.get(m_device, name + "_lod", false);
     if (!model && level >= 1) model = m_models.get(m_device, name + "_mid", false);
     if (!model) model = m_models.get(m_device, name, false);
     m_treeModels[key] = model;
@@ -1551,8 +1552,9 @@ void Renderer3D::addNode(const ResourceNode& node) {
             const auto put = [&](int level, float fade, bool invert, bool visible, bool shadow) {
                 const RenderModel* model = treeModel(node.typeId(), stage, level);
                 if (!model) return false;
+                const RenderModel* ground = level >= 3 ? treeModel(node.typeId(), stage, 2) : model; // la malla de sombra se apoya donde la del nivel lejano
                 const size_t first = m_draws.size();
-                addModel(*model, XMMatrixTranslation(0.0f, -model->boundsMin.y, 0.0f) * XMMatrixScaling(s, s, s) * at, { 1.0f, 1.0f, 1.0f, 0.0f }, ModelPose(), shadow);
+                addModel(*model, XMMatrixTranslation(0.0f, -(ground ? ground : model)->boundsMin.y, 0.0f) * XMMatrixScaling(s, s, s) * at, { 1.0f, 1.0f, 1.0f, 0.0f }, ModelPose(), shadow);
                 for (size_t i = first; i < m_draws.size(); ++i) { m_draws[i].fade = { fade, invert ? 1.0f : 0.0f }; m_draws[i].visible = visible; }
                 return true;
             };
@@ -1569,7 +1571,7 @@ void Renderer3D::addNode(const ResourceNode& node) {
                 }
                 const float sdx = p.x - m_focus.x, sdz = p.z - m_focus.z; // la sombra depende de la distancia al foco de la luz, no de la cámara
                 const float sd = std::sqrt(sdx * sdx + sdz * sdz);
-                if (sd < kShadowCasterRange) put(stage >= 2 ? (sd < kShadowFullLod ? 1 : 2) : 0, 1.0f, false, false, true); // solo sombra
+                if (sd < kShadowCasterRange) put(stage >= 2 ? 3 : 0, 1.0f, false, false, true); // solo sombra: siempre la misma malla barata (sin saltos al moverse)
                 return;
             }
         }
@@ -2401,7 +2403,7 @@ void Renderer3D::drawAll(ID3D11DeviceContext* context, CXMMATRIX viewProj, bool 
         if (shadowPass ? !draw.castsShadow : !draw.visible) continue;
         if (shadowPass) { // cada capa tiene sus sombras: en una cueva solo proyectan los objetos de la cueva, y en la superficie no los que están bajo tierra
             const float y = draw.world._42;
-            if (m_inCave ? y > m_eye.y + kCaveCeiling : y < m_eye.y - kCaveFloorBelow) continue;
+            if (m_inCave ? (y > m_eye.y + kCaveCeiling || y < m_eye.y - kCaveDepth) : y < m_eye.y - kCaveFloorBelow) continue;
         }
         if (draw.sphere.w >= 0.0f && !frustum.sees({ draw.sphere.x, draw.sphere.y, draw.sphere.z }, draw.sphere.w)) { ++m_cullCount; continue; }
         if (!shadowPass) {
@@ -2511,7 +2513,7 @@ void Renderer3D::drawWater(ID3D11DeviceContext* context, CXMMATRIX viewProj) con
 }
 
 void Renderer3D::updateFrame(ID3D11DeviceContext* context, const DayCycle::Lighting& light, CXMMATRIX view, CXMMATRIX lightViewProj, const Environment& env) {
-    m_inCave = env.darkness > 0.5f;
+    m_inCave = env.darkness > (m_inCave ? 0.3f : 0.55f); // con histéresis: en la boca de la cueva las sombras no cambian de capa en cada fotograma
     XMMATRIX viewRotation = view;
     viewRotation.r[3] = g_XMIdentityR3; // el cielo no se mueve con la posición de la cámara
     const XMMATRIX inverse = XMMatrixInverse(nullptr, viewRotation * XMLoadFloat4x4(&m_proj));
@@ -2557,7 +2559,7 @@ void Renderer3D::render(ID3D11DeviceContext* context, const Scene& scene, int wi
         m_worldBuilt = true;
         for (const int id : { 1, 8, 9, 10, 11, 14, 28, 29 }) { // los árboles se cargan ahora (pantalla de carga) y no al verlos por primera vez, que provocaba tirones
             if (!hasTreeModel(id)) continue;
-            for (int stage = 1; stage <= 3; ++stage) for (int level = 0; level <= (stage >= 2 ? 2 : 0); ++level) treeModel(id, stage, level);
+            for (int stage = 1; stage <= 3; ++stage) for (int level = 0; level <= (stage >= 2 ? 3 : 0); ++level) treeModel(id, stage, level);
         }
     }
 

@@ -1,6 +1,31 @@
-[← Volver al índice](../README.md)
-
 # Arquitectura
+
+> Capas, flujo de arranque y bucle principal.
+
+`Documentación / Diseño técnico`
+
+---
+
+## Estructura del repositorio
+
+```
+Pokemon Edge
+|-- .github/workflows/   CI: compila y publica el release
+|-- app/
+|   |-- daos/            Acceso a la base de datos
+|   |-- data/            Base de datos, icono y logo
+|   |-- engine/          Motor: core, physics, render, world
+|   |-- gui/             Interfaz: components, style, window
+|   |-- managers/        Coordinación de la aplicación
+|   |-- models/          Estructuras de datos
+|   `-- utils/           Utilidades: core, data, graphics, input, network
+|-- docs/                Documentación
+|-- dependencies.json
+|-- release_config.json
+|-- resources.rc
+|-- main.cpp
+`-- README.md
+```
 
 ## Tecnología
 
@@ -15,7 +40,7 @@
 | stb_image | Carga de PNG (logo) |
 | WinHTTP / PowerShell | Actualizaciones |
 
-Las dependencias externas se descargan en la compilación. Ver [Compilación y releases](compilacion.md).
+Las dependencias externas se descargan en la compilación. Ver [Compilación y releases](30-compilacion.md).
 
 ## Capas
 
@@ -97,4 +122,4 @@ Al salir del programa en plena partida se guarda y se liberan los recursos (ImGu
 
 ---
 
-[← Volver al índice](../README.md) · Anterior: [Base de datos](base-de-datos.md) · Siguiente: [Motor de juego](motor.md)
+Anterior: [Radio](08-radio.md)  |  [Índice](../README.md)  |  Siguiente: [Motor de juego](11-motor.md)

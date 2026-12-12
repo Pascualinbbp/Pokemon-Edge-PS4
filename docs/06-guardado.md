@@ -1,6 +1,10 @@
-[← Volver al índice](../README.md)
-
 # Guardado de partidas
+
+> Ranuras, autoguardado y formato del archivo.
+
+`Documentación / El juego`
+
+---
 
 ## Ranuras
 
@@ -15,7 +19,7 @@ No hay botón de guardar. La partida se guarda sola:
 | Momento | Detalle |
 |---|---|
 | Autoguardado periódico | Cada 30 s de juego; el primero a los 10 s de entrar a la partida |
-| Al salir al menú | Desde la pausa → MENU PRINCIPAL |
+| Al salir al menú | Desde la pausa -> MENU PRINCIPAL |
 | Al cerrar el juego | Si se cierra en plena partida |
 
 Cada autoguardado muestra el aviso `Guardando...` durante unos segundos.
@@ -53,13 +57,13 @@ Cada autoguardado muestra el aviso `Guardando...` durante unos segundos.
 ## Casos especiales
 
 - **Archivo dañado:** la ranura sigue contando como ocupada, pero sin fecha. Al cargarla se empieza una partida nueva en esa ranura.
-- **Actualizaciones:** la carpeta `app/saves` se conserva al actualizar el juego. Ver [Actualizaciones](actualizaciones.md).
+- **Actualizaciones:** la carpeta `app/saves` se conserva al actualizar el juego. Ver [Actualizaciones](07-actualizaciones.md).
 - **Copia de seguridad:** copia la carpeta `app/saves`.
 
 ## Código relacionado
 
-`SaveManager` (ranuras y disco), `SessionManager` (partida en curso), `SaveData` (estructura), `JsonUtil` (lectura/escritura), `PathsUtil::saveSlotPath`. Ver [Referencia de archivos](referencia-archivos.md).
+`SaveManager` (ranuras y disco), `SessionManager` (partida en curso), `SaveData` (estructura), `JsonUtil` (lectura/escritura), `PathsUtil::saveSlotPath`. Ver [Referencia de archivos](32-referencia-archivos.md).
 
 ---
 
-[← Volver al índice](../README.md) · Anterior: [Jugabilidad](jugabilidad.md) · Siguiente: [Actualizaciones](actualizaciones.md)
+Anterior: [Pokémon: estadísticas, niveles y movimientos](05-pokemon.md)  |  [Índice](../README.md)  |  Siguiente: [Actualizaciones](07-actualizaciones.md)

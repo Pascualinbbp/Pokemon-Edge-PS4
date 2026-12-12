@@ -1,7 +1,13 @@
-# Combate por turnos y movimientos
+# Combate y movimientos
 
-- **Datos:** `move`, `move_class`, `move_tag`, `learn_tag` (ver base-de-datos.md). Los efectos viven en `effect` (columnas `kind`, `param`, `target`, `amount`, `chance`, `multiplier`): STAT_STAGE, STATUS, HEAL_SELF, RECOIL, DRAIN, PROTECT, CRIT_BOOST, FLINCH, ACCURACY_BOOST. Las habilidades añaden `trigger` (PASSIVE, ON_ENTER, ON_CONTACT, END_TURN) y `priority`.
-- **Aprendizaje (`MoveRules`):** un movimiento al crearse el pokémon (siempre de daño) y otro cada 2 niveles. Al azar según `learn_weight`, solo de sus tipos o de sus etiquetas de aprendizaje. Lo intentado queda *desbloqueado* y no vuelve a salir. Máximo 4 equipados; si no caben, `LearnComponent` pregunta (olvidar uno / no aprenderlo). Se editan desde Pokémon > Movimientos.
+> Combate por turnos, daño, orden de acción, experiencia y progresión de niveles.
+
+`Documentación / El juego`
+
+---
+
+- **Datos:** `move`, `move_class`, `move_tag`, `learn_tag` (ver [Base de datos](20-base-de-datos.md)). Los efectos viven en `effect` (columnas `kind`, `param`, `target`, `amount`, `chance`, `multiplier`): STAT_STAGE, STATUS, HEAL_SELF, RECOIL, DRAIN, PROTECT, CRIT_BOOST, FLINCH, ACCURACY_BOOST. Las habilidades añaden `trigger` (PASSIVE, ON_ENTER, ON_CONTACT, END_TURN) y `priority`.
+- **Aprendizaje:** cada especie tiene una lista fija de movimientos por nivel (tabla `pokemon_move`). Ver [Pokémon](05-pokemon.md#movimientos). Máximo 4 equipados; si no caben, `LearnComponent` pregunta (olvidar uno o no aprenderlo). Se editan desde Pokémon > Movimientos.
 - **Daño (`BattleRules`):** fórmula de la serie con tipo (tabla de tipos), STAB, crítico (1/16, +1 nivel por movimiento, habilidad u objeto), niveles de estadística, quemadura, Vidasfera, precisión/evasión, variación 85-100 %.
 - **Orden:** cambio de pokémon > prioridad (etiquetas) > Garra rápida > velocidad (parálisis x0,5) > azar.
 - **Combate (`Battle`):** 1 contra 1 con cambios; sin PP usa Forcejeo; el rival elige por daño esperado. Los mensajes del turno se reproducen uno a uno (`BattleComponent`).
@@ -54,3 +60,7 @@ Si el juego falla, `app/logs/app.log` lleva las funciones activas con la línea 
 
 ## Medallas y niveles
 Cada gimnasio derrotado da una medalla distinta y sube el nivel máximo de los pokémon (tope 100, repartido entre las 8 medallas). Los entrenadores usan niveles aleatorios entre (nivel máximo − 10) y (nivel máximo + 5), y cada pokémon de uno ±1 sobre ese general.
+
+---
+
+Anterior: [Jugabilidad](03-jugabilidad.md)  |  [Índice](../README.md)  |  Siguiente: [Pokémon: estadísticas, niveles y movimientos](05-pokemon.md)
