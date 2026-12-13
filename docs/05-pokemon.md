@@ -20,7 +20,7 @@ Los IV, EV y la naturaleza entran después, en la fórmula normal de estadístic
 
 ## Franjas de nivel por etapa
 
-Cada etapa tiene un nivel tope de estadísticas (`stat_level_cap`). Por encima de ese nivel el pokémon sigue ganando experiencia, pero sus estadísticas no suben hasta que evoluciona.
+Las franjas las calcula el propio motor al cargar la base de datos (`PokemonSpeciesDao::assignStages`) a partir de las cadenas de evolución, igual para todas las especies; los valores de `min_level`, `max_level` y `stat_level_cap` de la base no mandan. Cada etapa tiene un nivel tope de estadísticas. Por encima de ese nivel el pokémon sigue ganando experiencia, pero sus estadísticas no suben hasta que evoluciona.
 
 | Línea | Etapa 1 | Etapa 2 | Etapa 3 |
 |---|---|---|---|
@@ -71,9 +71,19 @@ Sin compañero adecuado conserva sus tipos propios (eléctrico y fantasma).
 
 ## Manadas y alfas
 
-- Una parte de los salvajes sale en manada: de tres a cinco ejemplares de la misma especie, cada uno con su nivel.
-- Algunas manadas tienen un alfa: más grande, con corona de estrellas rojas y del nivel máximo de su etapa.
-- Si el jugador se acerca a un alfa, este ataca a su pokémon y la manada entera entra en el combate. Al alejarse lo bastante, la manada se calma.
+- Una parte de los salvajes sale en manada: de tres a cinco ejemplares de la misma especie, con niveles parecidos (entre 2 por debajo y 1 por encima del líder).
+- Algunas manadas tienen un alfa: más grande, con corona de estrellas rojas y el nivel más alto del grupo; el resto queda 1 o 2 niveles por debajo. Una manada puede no tener alfa, y un alfa puede aparecer solo.
+- A veces el alfa es la forma evolucionada de la especie de su manada (alfa Combusken en una manada de Torchic), con un nivel de esa etapa. Esto solo le pasa al alfa.
+- Los pokémon de rareza Excepcional o superior (Darkrai, Cresselia y similares) nunca van en manada ni son alfas.
+- Si el jugador se acerca a un alfa, este ataca y el compañero se defiende, también en modo recolección. En modo captura y en modo combate el compañero se comporta como siempre. El resto de la manada solo ataca cuando el alfa cae, es derrotado o capturado. Sin alfa, la manada no ataca.
+- Territorio: alrededor de cada alfa hay un círculo de 30 m. Ahí no nace otro alfa. Si un alfa entra en el territorio de otro, pelean y sus manadas se unen; el que baja del 20 % de vida huye.
+
+
+## Legendarios
+
+- Los legendarios (rareza Legendario) suman 680 de estadísticas base y no aparecen en el mundo: solo se invocan en la estatua.
+- No se pueden usar: al derrotarlos y capturarlos solo se registran en la Pokédex y el laboratorio muestra un aviso de agradecimiento.
+- Darkrai y Cresselia son de rareza Excepcional: se pueden capturar y usar, aparecen solos, de noche, en la caverna profunda y el campo de flores respectivamente, con muy poca probabilidad.
 
 ---
 

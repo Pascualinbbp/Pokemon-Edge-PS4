@@ -54,6 +54,10 @@ class CaptureTarget {
     bool hostile = false;
     float strikeClock = 0.0f; // tiempo desde su último golpe (ataca por turnos propios)
     bool boss = false;        // legendario invocado en la estatua: anclado en su zona de combate
+    int clash = 0;            // alfa o miembro en pelea de territorio: packId de la manada rival (0 = no)
+    float clashClock = 0.0f;  // tiempo hasta su siguiente golpe en esa pelea
+    float homeX() const { return m_home.x; }
+    float homeZ() const { return m_home.y; }
     bool swimsNow() const { return m_swims; }
     void face(float x, float z) { m_yaw = std::atan2(x - body.position.x, z - body.position.z); m_heading = m_yaw; }
 
@@ -66,7 +70,7 @@ class CaptureTarget {
     // 'y' = altura de los pies (de ella depende si está bajo tierra o en la superficie); 'deep' = sale de una galería al renovarse.
     void place(float x, float y, float z, float yaw, bool deep = false) {
         attackers.clear();
-        packId = 0; alpha = false; hostile = false; boss = false; strikeClock = 0.0f;
+        packId = 0; alpha = false; hostile = false; boss = false; strikeClock = 0.0f; clash = 0; clashClock = 0.0f;
         body.position = { x, y, z };
         body.underground = deep;
         m_deepSlot = deep;

@@ -51,6 +51,8 @@ class LegendFight {
     DirectX::XMFLOAT3 origin = STATUE;    // centro de su zona de combate
     std::vector<Zone> zones;
     std::array<float, 4> cooldown = { 0.0f, 0.0f, 0.0f, 0.0f }; // segundos que faltan para poder repetir cada movimiento del acompañante
+    float busy = 0.0f;                    // mientras dura, el compañero no puede lanzar otro movimiento: solo uno a la vez
+    static constexpr float MOVE_LOCK = 1.4f;
     float shield = 0.0f;                  // protección activa (movimiento de estado): las zonas no le hacen daño
     bool surrendered = false;             // el legendario se ha rendido
     int selected = 0;                     // legendario que se invocará (posición en la lista de la escena)
@@ -63,6 +65,7 @@ class LegendFight {
         origin = at;
         zones.clear();
         cooldown = { 0.0f, 0.0f, 0.0f, 0.0f };
+        busy = 0.0f;
         shield = 0.0f;
         surrendered = false;
         m_clock = FIRST_ATTACK;
@@ -76,6 +79,7 @@ class LegendFight {
         if (!active) return;
         for (float& c : cooldown) c = (std::max)(0.0f, c - dt);
         shield = (std::max)(0.0f, shield - dt);
+        busy = (std::max)(0.0f, busy - dt);
         for (size_t i = 0; i < zones.size();) {
             zones[i].age += dt;
             if (zones[i].age >= zones[i].total) {

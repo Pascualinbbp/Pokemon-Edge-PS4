@@ -64,9 +64,9 @@ Los botones se asignan por posición, por lo que equivalen en cualquier mando.
 | Acción | Teclado | Mando |
 |---|---|---|
 | Elegir legendario en la estatua | Q / E | L1 / R1 |
-| Recorrer movimientos | Q / E | L1 / R1 |
-| Lanzar el movimiento elegido | R | Triángulo |
-| Lanzar un movimiento directo | 1 a 4 | - |
+| Recorrer movimientos | Q / E o rueda | L1 / R1 |
+| Usar el movimiento elegido | Clic o R | R2 o Triángulo |
+| Usar un movimiento directo | 1 a 4 | - |
 
 ---
 

@@ -245,9 +245,7 @@ class StarterMachine {
     // Llega el momento de que un entrenador coja su inicial. Si la máquina está dentro del rango del jugador, se carga uno que entra por el borde del rango y camina hasta ella
     // (puede haber varios a la vez); si no, nadie se carga y la starterball se la lleva alguien fuera de la vista.
     void arrival() {
-        size_t pending = 0;
-        for (const Visitor& v : visitors) if (!v.took) ++pending;
-        if (pending >= balls.size()) return; // ya vienen tantos como pokéballs quedan
+        if (!visitors.empty()) return; // un solo entrenador a la vez: nunca se lleva nadie una starterball que no se vea coger
         if (distanceToPlayer(POSITION.x, POSITION.z) > LOAD_RANGE) return; // fuera del rango nadie viene: las starterballs solo las coge un entrenador que se ve
         for (int attempt = 0; attempt < 40; ++attempt) {
             const float angle = RandomUtil::range(0.0f, 6.2831853f);
@@ -272,12 +270,13 @@ class StarterMachine {
         }
     }
 
-    // Coge una starterball (de las que se ven, si hay) y la máquina se rellena con otra representante.
+    // Un entrenador coge UNA starterball, siempre una de las que se ven en la máquina (así lo que desaparece de la plataforma es exactamente lo que se lleva) y se rellena el hueco.
     void takeOne(int) {
         if (balls.empty()) return;
-        int pick = -1;
-        for (const int id : m_shown) if (id >= 0 && RandomUtil::integer(0, 1) == 0) { pick = id; break; }
-        if (pick < 0) pick = balls[static_cast<size_t>(RandomUtil::integer(0, static_cast<int>(balls.size()) - 1))];
+        std::vector<int> visible;
+        for (const int id : m_shown) if (id >= 0) visible.push_back(id);
+        const std::vector<int>& from = visible.empty() ? balls : visible;
+        const int pick = from[static_cast<size_t>(RandomUtil::integer(0, static_cast<int>(from.size()) - 1))];
         taken.push_back(pick);
         balls.erase(std::remove(balls.begin(), balls.end(), pick), balls.end());
         refreshShown();
@@ -287,13 +286,10 @@ class StarterMachine {
     bool updateVisitor(Visitor& v, float dt) {
         v.age += dt;
         const float dPlayer = distanceToPlayer(v.pos.x, v.pos.z);
-        if (dPlayer > UNLOAD_RANGE) { // sale del rango
-            return false; // se descarga sin coger nada: cada starterball solo se la lleva un entrenador que llega a cogerla
-
-        }
+        if (dPlayer > UNLOAD_RANGE) return false; // se descarga sin coger nada: cada starterball solo se la lleva un entrenador que llega a cogerla
         if (talked && v.state != Visitor::State::LEAVE) { v.state = Visitor::State::LEAVE; v.took = true; v.reach = 0.0f; } // Oak ya habló: se marcha sin coger nada
         const float mx = v.pos.x - POSITION.x, mz = v.pos.z - POSITION.z, dMachine = (std::max)(0.001f, std::sqrt(mx * mx + mz * mz));
-        if (v.state == Visitor::State::WALK_IN && v.age > 90.0f) { v.state = Visitor::State::LEAVE; v.reach = 0.0f; if (!v.took && !talked) takeOne(-1); v.took = true; } // atascado: coge su pokéball desde lejos y se va
+        if (v.state == Visitor::State::WALK_IN && v.age > 90.0f) { v.state = Visitor::State::LEAVE; v.reach = 0.0f; v.took = true; } // atascado: se rinde y se marcha sin coger nada
         if (v.state == Visitor::State::WALK_IN) {
             const float stand = m_deckRadius + 0.7f;
             const float tx = POSITION.x + mx / dMachine * stand, tz = POSITION.z + mz / dMachine * stand;

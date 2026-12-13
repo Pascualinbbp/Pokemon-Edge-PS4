@@ -322,7 +322,7 @@ namespace HudComponent {
             for (int i = 0; i < count; ++i) {
                 const GameStatus::LegendHud::Move& m = l.moves[static_cast<size_t>(i)];
                 const ImVec2 a(startX + i * (cardW + gap), y), b(a.x + cardW, a.y + cardH);
-                const bool chosen = i == l.selected, ready = m.cooldown <= 0.0f;
+                const bool chosen = i == l.selected, ready = m.cooldown <= 0.0f && l.busy <= 0.0f;
                 dl->AddRectFilled(a, b, IM_COL32(16, 18, 30, ready ? 225 : 170), 8.0f);
                 dl->AddRectFilled(a, ImVec2(a.x + 7.0f, b.y), m.typeId >= 0 ? GuiCards::typeColor(m.typeId) : IM_COL32(150, 150, 160, 255), 8.0f, ImDrawFlags_RoundCornersLeft);
                 dl->AddRect(a, b, chosen ? IM_COL32(255, 235, 120, 255) : IM_COL32(90, 95, 120, 200), 8.0f, 0, chosen ? 3.0f : 1.5f);
@@ -332,9 +332,9 @@ namespace HudComponent {
                 }
                 std::snprintf(text, sizeof(text), "%d  %s", i + 1, m.name.c_str());
                 dl->AddText(ImVec2(a.x + 16.0f, a.y + 10.0f), ready ? IM_COL32(255, 255, 255, 255) : IM_COL32(150, 155, 170, 255), text);
-                dl->AddText(ImVec2(a.x + 16.0f, a.y + 34.0f), IM_COL32(170, 175, 195, 230), m.damaging ? (ready ? "Ataque" : "Recargando") : (ready ? "Protección" : "Recargando"));
+                dl->AddText(ImVec2(a.x + 16.0f, a.y + 34.0f), IM_COL32(170, 175, 195, 230), m.damaging ? (ready ? "Ataque" : "Espera") : (ready ? "Protección" : "Espera"));
             }
-            centered(dl, ImVec2(screen.x * 0.5f, y + cardH + 22.0f), pad ? "L1 / R1: elegir   Triángulo: usar" : "1-4: usar   Q / E: elegir   R: usar el elegido", 0.75f, IM_COL32(200, 205, 220, 230));
+            centered(dl, ImVec2(screen.x * 0.5f, y + cardH + 22.0f), pad ? "L1 / R1: elegir   R2: usar el elegido" : "Q / E o rueda: elegir   Clic: usar el elegido   1-4: usar directo", 0.75f, IM_COL32(200, 205, 220, 230));
         }
 
         inline void drawHints(ImDrawList* dl, const GameStatus& status, InputDevice device) {

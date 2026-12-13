@@ -169,15 +169,12 @@ En la ficha, bajo los EVs, aparecen los botones de Vitamina, Chapa plata y Chapa
 
 ## Estatua de legendarios
 
-- En el punto de inicio hay una estatua. Con la acción de interactuar se elige un legendario (Q/E o L1/R1) y se invoca.
+- En el punto de inicio hay una estatua, con su indicador de interacción sobre ella. Se elige un legendario (Q/E o L1/R1) y se invoca.
 - El legendario queda fijo en una zona de combate y ataca con zonas visibles en el suelo: círculos sobre el compañero, ondas alrededor del legendario y haces hacia el compañero.
 - El compañero sigue al jugador, que se mueve para esquivar las zonas.
-- Los movimientos del compañero se eligen en un menú de cuatro: teclas 1 a 4, Q/E para recorrer y R para lanzar el elegido; en mando, L1/R1 y triángulo. Los de estado levantan un escudo breve; los de daño tienen enfriamiento.
-- Al quedar con poca vida el legendario se rinde y se puede capturar con el flujo normal.
-
-## Entrenadores iniciales
-
-Cada entrenador recoge una sola starterball. El plazo de llegada solo corre mientras la máquina está cerca del jugador, así que no se consumen iniciales sin entrenador visible.
+- Los movimientos del compañero se eligen en un menú de cuatro. Q/E o la rueda cambian el elegido y el clic (R2 en mando) lo usa; las teclas 1 a 4 lo usan directamente. Solo se lanza un movimiento a la vez: tras usar uno hay una espera breve en la que no se puede lanzar otro.
+- Los de estado levantan un escudo breve; los de daño tienen enfriamiento propio.
+- Al quedar con muy poca vida el legendario se rinde. Hasta entonces las pokéballs rebotan. Una vez rendido se captura con el flujo normal y no se une al equipo: se registra en la Pokédex y el laboratorio lo agradece con un aviso.
 
 ---
 

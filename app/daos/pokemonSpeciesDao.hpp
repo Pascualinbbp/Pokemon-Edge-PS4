@@ -39,6 +39,7 @@ class PokemonSpeciesDao {
         if (species.empty()) Logger::logError("POKEMON_DAO", "La tabla pokemon no existe o está vacía (falta aplicar testing/sql/pokemon.sql).");
         loadAbilityPools(species);
         loadEvolutions(species);
+        assignStages(species);
         loadVariants(species);
         loadLearnsets(species);
         loadSpawnProfiles(species);
@@ -55,6 +56,40 @@ class PokemonSpeciesDao {
                 break;
             }
         }
+    }
+
+    // Franja de niveles de cada especie según su etapa evolutiva, igual para TODAS (no depende de lo que diga la base de datos):
+    //   sin evolución: 1-100 | dos etapas: 1-32 y 33-100 | tres etapas: 1-16, 17-36 y 37-100.
+    // El techo de cada etapa es también el nivel hasta el que suben sus estadísticas y al que evoluciona por nivel.
+    static void assignStages(std::vector<PokemonSpecies>& species) {
+        const size_t n = species.size();
+        std::vector<int> depth(n, 0), root(n);
+        std::vector<int> indexOf; // id -> posición
+        int maxId = 0;
+        for (const PokemonSpecies& s : species) maxId = (std::max)(maxId, s.id);
+        indexOf.assign(static_cast<size_t>(maxId) + 1, -1);
+        for (size_t i = 0; i < n; ++i) { indexOf[static_cast<size_t>(species[i].id)] = static_cast<int>(i); root[i] = static_cast<int>(i); }
+        for (int pass = 0; pass < 8; ++pass) {
+            bool changed = false;
+            for (size_t i = 0; i < n; ++i) for (const Evolution& e : species[i].evolutions) {
+                if (e.toId < 0 || e.toId > maxId || indexOf[static_cast<size_t>(e.toId)] < 0) continue;
+                const size_t to = static_cast<size_t>(indexOf[static_cast<size_t>(e.toId)]);
+                if (depth[to] < depth[i] + 1) { depth[to] = depth[i] + 1; changed = true; }
+                if (root[to] != root[i]) { root[to] = root[i]; changed = true; }
+            }
+            if (!changed) break;
+        }
+        std::vector<int> last(n, 0);
+        for (size_t i = 0; i < n; ++i) last[static_cast<size_t>(root[i])] = (std::max)(last[static_cast<size_t>(root[i])], depth[i]);
+        const auto stageCap = [](int d, int l) { return l == 0 ? 100 : l == 1 ? (d == 0 ? 32 : 100) : (d == 0 ? 16 : d == 1 ? 36 : 100); };
+        for (size_t i = 0; i < n; ++i) {
+            const int l = (std::min)(last[static_cast<size_t>(root[i])], 2), d = (std::min)(depth[i], l);
+            PokemonSpecies& s = species[i];
+            s.statCap = stageCap(d, l);
+            s.maxLevel = s.statCap;
+            s.minLevel = d == 0 ? 1 : stageCap(d - 1, l) + 1;
+        }
+        for (PokemonSpecies& s : species) for (Evolution& e : s.evolutions) if (e.method == Evolution::Method::LEVEL) e.level = s.statCap;
     }
 
     static void loadEvolutions(std::vector<PokemonSpecies>& species) {

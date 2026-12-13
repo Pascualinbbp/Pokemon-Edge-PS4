@@ -219,6 +219,7 @@ struct Scene {
             else if (m_aiming) inventory.cycle(input.ballSwitch);
             else storage.cycleActive(input.ballSwitch); // fuera del modo captura cambia el pokémon que acompaña
         }
+        if (legendMenu && input.throwBall && !wheel) legendMove(legend.selectedMove); // clic / R2: usa el movimiento elegido
         if (input.modeSwitch && legendMenu) legendMove(legend.selectedMove);
         else if (input.modeSwitch) {
             storage.cycleMode();
@@ -294,7 +295,7 @@ struct Scene {
         starterMachine.walkable = [this](float x, float z) { return habitats.playable(x, z); }; // (la escena puede moverse de sitio: no se guarda su dirección)
         starterMachine.observe(world, player.body.position.x, player.body.position.z);
         if (!needsStarter()) starterMachine.close(); else starterMachine.update(dt);
-        if (m_aiming && input.throwBall && !wheel && !aimingAtTrainerPokemon()) m_throwQueued = THROW_BUFFER; // el clic se recuerda unos instantes: lanzar no depende de si caminamos, corremos o nadamos
+        if (m_aiming && input.throwBall && !wheel && !legendMenu && !aimingAtTrainerPokemon() && !aimingAtUnbeatenLegend()) m_throwQueued = THROW_BUFFER; // el clic se recuerda unos instantes: lanzar no depende de si caminamos, corremos o nadamos
         m_throwQueued = (std::max)(0.0f, m_throwQueued - dt);
         if (!m_aiming) m_throwQueued = 0.0f;
         if (m_throwQueued > 0.0f && throwCooldown <= 0.0f && m_throwDelay < 0.0f) { m_throwQueued = 0.0f; startThrow(); }
@@ -461,6 +462,7 @@ struct Scene {
         s.legend.bossLevel = boss ? boss->level() : 0;
         s.legend.bossHp = boss ? boss->hpFraction() : 0.0f;
         s.legend.shield = legend.shield;
+        s.legend.busy = legend.busy;
         s.legend.selected = legend.selectedMove;
         if (const OwnedPokemon* lead = storage.active()) {
             for (size_t i = 0; i < lead->moves.size() && i < 4; ++i) {
@@ -739,6 +741,7 @@ struct Scene {
                 if (ia.index >= 0) { DirectX::XMFLOAT3 at = starterMachine.ballPosition(ia.index); at.y += 0.5f; return at; }
                 return { StarterMachine::POSITION.x, StarterMachine::POSITION.y + StarterMachine::DECK_HEIGHT + 1.4f, StarterMachine::POSITION.z };
             }
+            case Interaction::STATUE:  return { LegendFight::STATUE.x, LegendFight::STATUE.y + 4.4f, LegendFight::STATUE.z };
             case Interaction::PORTAL:  return above(inFarm() ? farmGate.body : gate.body, Portal::HEIGHT + 0.5f);
             case Interaction::STATION: return { stationPos().x, stationPos().y + 1.9f, stationPos().z };
             case Interaction::WORKTABLE: { const Base::Station& st = home.stations[static_cast<size_t>(ia.index)]; return { st.position.x, st.position.y + 1.2f, st.position.z }; }
@@ -1537,6 +1540,14 @@ struct Scene {
 
         std::string text;
         float rarityXp = 1.0f; // la rareza de la especie multiplica la experiencia que da capturarla
+        if (const PokemonSpecies* species = m_data->speciesById(target.speciesId()); species && m_data->legendary(*species)) {
+            // Un legendario no se queda con el jugador: solo se registran sus datos en la Pokédex y el laboratorio lo agradece.
+            storage.dexProgress.captured(species->id, target.shiny(), target.level());
+            m_legendCaught = true;
+            progress.addXp(static_cast<int>(std::lround(static_cast<float>(Xp::CAPTURE) * m_data->xpMultiplier(*species))));
+            showNotice(Notice::REWARD, "Laboratorio del Profesor Oak: ¡Gracias por recoger los datos de " + species->name + "! Su registro ya está en la Pokédex y el legendario vuelve a su santuario. Nos ayudará a entender mejor el equilibrio del mundo.");
+            return;
+        }
         if (const PokemonSpecies* species = m_data->speciesById(target.speciesId())) {
             rarityXp = m_data->xpMultiplier(*species);
             OwnedPokemon owned;
@@ -1863,13 +1874,14 @@ struct Scene {
         m_captureRest = (std::max)(0.0f, m_captureRest - dt);
         // Ataca al mismo salvaje hasta terminar con él (en captura, hasta dejarlo en el punto de captura rápida); el descanso
         // antes de ir a por otro empieza entonces, no tras cada golpe.
-        if (m_engaged && (mode == CompanionRules::Mode::COLLECT || !engagedValid(mode))) {
+        const bool defending = m_engaged && m_engaged->alpha && m_engaged->hostile && engagedValid(mode); // un alfa nos ataca: en recolección también se defiende
+        if (m_engaged && ((mode == CompanionRules::Mode::COLLECT && !defending) || !engagedValid(mode))) {
             m_engaged = nullptr;
             if (mode != CompanionRules::Mode::COLLECT) m_captureRest = RandomUtil::range(CompanionRules::CAPTURE_REST_MIN, CompanionRules::CAPTURE_REST_MAX);
         }
         const bool resting = m_duelTrainer < 0 && !m_engaged && m_captureRest > 0.0f; // (en un duelo no descansa: combate sin pausa) // entre combates sigue al jugador
         CaptureTarget* fightTarget = nullptr;
-        if (species && mode != CompanionRules::Mode::COLLECT && !resting) {
+        if (species && (mode != CompanionRules::Mode::COLLECT || defending) && !resting) {
             fightTarget = m_engaged ? m_engaged : (m_duelTrainer >= 0 && wild.foe() && wild.foe()->hittable() ? wild.foe() : fightTargetFor(mode));
             m_engaged = fightTarget;
         }
@@ -2325,7 +2337,7 @@ struct Scene {
     // puede capturar ya: aparece la ayuda de interacción "Capturar" sobre él (nunca en los pokémon de un entrenador).
     const CaptureTarget* weakenedTarget() const {
         if (storage.mode != CompanionRules::Mode::CAPTURE || !storage.active() || fishing.active() || m_aiming) return nullptr;
-        return nearestWild(CompanionRules::WEAK_REACH, [&](const CaptureTarget& target) { return &target != wild.foe() && target.hpFraction() <= CompanionRules::CAPTURE_STOP_HP; }); // el pokémon de un entrenador no se captura
+        return nearestWild(CompanionRules::WEAK_REACH, [&](const CaptureTarget& target) { return !isTrainerFoe(&target) && target.hpFraction() <= CompanionRules::CAPTURE_STOP_HP; }); // el pokémon de un entrenador no se captura
     }
 
     void interact() {
@@ -2803,7 +2815,11 @@ struct Scene {
     }
 
     // Se apunta al pokémon de otro entrenador: no se puede capturar, así que tampoco se lanza la pokéball contra él.
-    bool aimingAtTrainerPokemon() const { return m_aimTarget && wild.foe() && m_aimTarget == wild.foe(); }
+    bool aimingAtTrainerPokemon() const { return m_aimTarget && isTrainerFoe(m_aimTarget); }
+    // El pokémon de un entrenador en un duelo (el legendario de la estatua usa el mismo hueco, pero ese sí se captura).
+    // Se apunta al legendario invocado antes de que se rinda: la bola no sirve todavía.
+    bool aimingAtUnbeatenLegend() const { return m_aimTarget && m_aimTarget->boss && !legend.surrendered; }
+    bool isTrainerFoe(const CaptureTarget* target) const { return target && target == wild.foe() && !target->boss; }
 
     // Pulsar lanzar: empieza la animación; la bola sale de la mano un instante después (throwBall).
     void startThrow() {
@@ -2923,7 +2939,7 @@ struct Scene {
                 ball.age += h;
                 for (CaptureTarget* target : wild.loaded()) {
                     if (!target->hitBy(ball.body.position, Pokeball::RADIUS + Pokeball::CONTACT_MARGIN)) continue;
-                    if (target == wild.foe()) { // el pokémon de un entrenador no se captura: la bola rebota en su cuerpo y se recupera al desaparecer
+                    if (isTrainerFoe(target) || (target->boss && !legend.surrendered)) { // el pokémon de un entrenador no se captura, ni el legendario hasta que se rinda: la bola rebota en su cuerpo y se recupera al desaparecer
                         bounceOff(ball, *target);
                         break;
                     }
@@ -2955,7 +2971,7 @@ struct Scene {
             Sound::emit(Sound::Sfx::BALL_HIT, p);
         }
         for (int i = 0; i < 16 && target.hitBy(p, Pokeball::RADIUS + Pokeball::CONTACT_MARGIN); ++i) p = { p.x + n.x * 0.1f, p.y + n.y * 0.1f, p.z + n.z * 0.1f };
-        if (!ball.bounced) { ball.bounced = true; showNotice(Notice::INFO, "¡No puedes capturar a los pokémon de otros entrenadores!"); }
+        if (!ball.bounced) { ball.bounced = true; showNotice(Notice::INFO, target.boss ? "¡Primero hay que derrotar al legendario!" : "¡No puedes capturar a los pokémon de otros entrenadores!"); }
     }
 
     // Suena al tocar el suelo o caer al agua (una sola vez por contacto).
@@ -3212,14 +3228,36 @@ struct Scene {
     static constexpr float PACK_STRIKE_DELAY = 1.9f;  // segundos entre golpes de cada miembro de la manada (el alfa en pelea responde por turnos, como cualquier salvaje)
     static constexpr float PACK_DAMAGE_SCALE = 0.7f;  // cada miembro pega menos: atacan varios a la vez
 
-    void calmPacks() { for (CaptureTarget* target : wild.loaded()) target->hostile = false; }
+    static constexpr float CLASH_HIT = 0.07f;         // vida que se quitan dos alfas en cada golpe de su pelea de territorio
+    static constexpr float CLASH_MEMBER_HIT = 0.015f; // y la que quita cada miembro de la manada al alfa rival
+    static constexpr float CLASH_LOSE_HP = 0.2f;      // el alfa que baja de esta vida huye
+    std::vector<int> m_alphaWatch;                    // manadas cuyo alfa ya pelea con el jugador: cuando cae, el resto de la manada ataca
 
-    // Los miembros del grupo del alfa pasan a atacar a nuestro pokémon; el alfa, además, se enfrenta a él como un combate normal.
-    void rallyPack(CaptureTarget& alpha) {
-        for (CaptureTarget* member : wild.loaded()) if (member->packId == alpha.packId && member->hittable()) { member->hostile = true; member->strikeClock = RandomUtil::range(0.0f, PACK_STRIKE_DELAY); }
+    void calmPacks() {
+        for (CaptureTarget* target : wild.loaded()) target->hostile = false;
+        m_alphaWatch.clear();
+    }
+
+    // Un alfa se acerca demasiado al jugador: ataca a nuestro pokémon, que se defiende. El resto de la manada solo atacará cuando el alfa caiga.
+    void rallyAlpha(CaptureTarget& alpha) {
+        alpha.hostile = true;
+        alpha.strikeClock = 0.0f;
+        if (std::find(m_alphaWatch.begin(), m_alphaWatch.end(), alpha.packId) == m_alphaWatch.end()) m_alphaWatch.push_back(alpha.packId);
         const PokemonSpecies* species = m_data->speciesById(alpha.speciesId());
-        showNotice(Notice::INFO, std::string("¡El alfa ") + (species ? species->name : std::string("salvaje")) + " y su manada te atacan!");
+        showNotice(Notice::INFO, std::string("¡El alfa ") + (species ? species->name : std::string("salvaje")) + " te ataca!");
         if (!m_engaged) { m_engaged = &alpha; m_captureRest = 0.0f; }
+    }
+
+    // Derrotado o capturado el alfa, su manada se lanza contra nosotros.
+    void avengePack(int packId) {
+        int count = 0;
+        for (CaptureTarget* member : wild.loaded()) {
+            if (member->packId != packId || member->alpha || !member->hittable()) continue;
+            member->hostile = true;
+            member->strikeClock = RandomUtil::range(0.0f, PACK_STRIKE_DELAY);
+            ++count;
+        }
+        if (count > 0) showNotice(Notice::INFO, "¡La manada ataca para vengar a su alfa!");
     }
 
     // Golpe de un miembro de la manada (o del legendario) a nuestro pokémon: el mismo cálculo que el de un salvaje en pelea.
@@ -3240,16 +3278,80 @@ struct Scene {
         }
     }
 
+    CaptureTarget* alphaOf(int packId) {
+        for (CaptureTarget* target : wild.loaded()) if (target->alpha && target->packId == packId && target->hittable()) return target;
+        return nullptr;
+    }
+
+    // Territorio de los alfas: si un alfa entra en el territorio de otro, pelean, y sus manadas se unen a la pelea. El que baja de CLASH_LOSE_HP huye.
+    void updateClashes(float dt) {
+        const float reach = WildField::TERRITORY_RADIUS * WildField::TERRITORY_RADIUS;
+        for (CaptureTarget* a : wild.loaded()) {
+            if (!a->alpha || !a->hittable() || a->clash || a->hostile) continue;
+            for (CaptureTarget* b : wild.loaded()) {
+                if (b == a || !b->alpha || !b->hittable() || b->clash || b->hostile || a->packId == b->packId || a->body.underground != b->body.underground) continue;
+                const float ax = a->body.position.x - b->homeX(), az = a->body.position.z - b->homeZ(), bx = b->body.position.x - a->homeX(), bz = b->body.position.z - a->homeZ();
+                if (ax * ax + az * az > reach && bx * bx + bz * bz > reach) continue;
+                a->clash = b->packId; b->clash = a->packId;
+                a->clashClock = b->clashClock = RandomUtil::range(0.6f, 1.4f);
+                break;
+            }
+        }
+        for (CaptureTarget* a : wild.loaded()) {
+            if (!a->alpha || !a->clash) continue;
+            CaptureTarget* rival = alphaOf(a->clash);
+            if (!rival || rival->clash != a->packId) { a->clash = 0; a->stopFight(); continue; }
+            a->fightToward(rival->center(), 1.6f);
+            a->clashClock -= dt;
+            if (a->clashClock <= 0.0f) {
+                a->clashClock = RandomUtil::range(1.2f, 2.0f);
+                const PokemonSpecies* species = m_data->speciesById(a->speciesId());
+                strikes.push_back({ a->center(), rival->center(), species && !species->types.empty() ? species->types.front() : 1, false, 0.0f });
+                rival->damage(CLASH_HIT * RandomUtil::range(0.7f, 1.3f));
+                if (rival->hpFraction() <= CLASH_LOSE_HP && rival->hittable()) { // pierde: huye de su rival
+                    rival->clash = 0; a->clash = 0;
+                    rival->stopFight(); a->stopFight();
+                    rival->leave(a->body.position.x, a->body.position.z);
+                }
+            }
+        }
+        for (CaptureTarget* member : wild.loaded()) {
+            if (member->alpha || member->packId == 0 || !member->hittable()) continue;
+            CaptureTarget* leader = alphaOf(member->packId);
+            CaptureTarget* rival = leader && leader->clash ? alphaOf(leader->clash) : nullptr;
+            if (!rival) { member->clash = 0; continue; }
+            member->clash = rival->packId;
+            member->fightToward(rival->center(), 1.6f);
+            member->clashClock -= dt;
+            if (member->clashClock <= 0.0f) {
+                member->clashClock = RandomUtil::range(1.8f, 3.0f);
+                const float dx = member->body.position.x - rival->body.position.x, dz = member->body.position.z - rival->body.position.z;
+                if (dx * dx + dz * dz <= 9.0f) rival->damage(CLASH_MEMBER_HIT);
+            }
+        }
+    }
+
     void updatePacks(float dt) {
+        updateClashes(dt);
         const OwnedPokemon* lead = storage.active();
         const PokemonSpecies* mine = lead ? m_data->speciesById(lead->speciesId) : nullptr;
         const bool ready = lead && mine && !storage.fainted(*lead) && !companion.changing() && !battle && m_duelTrainer < 0 && !inFarm() && !legend.active;
         if (!ready) { calmPacks(); return; }
-        for (CaptureTarget* target : wild.loaded()) {
-            if (target->packId == 0 || !target->hittable() || target->speciesIndex() < 0 || target->body.underground != player.body.underground) continue;
-            const float d2 = Geometry::distance2XZ(target->body.position, player.body.position);
-            if (target->alpha && !target->hostile && d2 <= ALPHA_AGGRO * ALPHA_AGGRO) { rallyPack(*target); break; }
-            if (target->hostile && d2 > ALPHA_CALM * ALPHA_CALM) { calmPacks(); break; }
+        for (CaptureTarget* target : wild.loaded()) { // el alfa que se encuentra al jugador cerca le ataca
+            if (!target->alpha || target->hostile || target->clash || !target->hittable() || target->speciesIndex() < 0 || target->body.underground != player.body.underground) continue;
+            if (Geometry::distance2XZ(target->body.position, player.body.position) <= ALPHA_AGGRO * ALPHA_AGGRO) { rallyAlpha(*target); break; }
+        }
+        for (size_t i = 0; i < m_alphaWatch.size();) { // vigila a los alfas que pelean con nosotros
+            const int pack = m_alphaWatch[i];
+            bool present = false, calm = false;
+            for (CaptureTarget* target : wild.loaded()) {
+                if (target->packId != pack || !target->alpha || !(target->hittable() || target->capturing())) continue;
+                present = true;
+                if (Geometry::distance2XZ(target->body.position, player.body.position) > ALPHA_CALM * ALPHA_CALM) { calm = true; target->hostile = false; target->stopFight(); }
+            }
+            if (calm) { m_alphaWatch.erase(m_alphaWatch.begin() + static_cast<std::ptrdiff_t>(i)); continue; }
+            if (!present) { avengePack(pack); m_alphaWatch.erase(m_alphaWatch.begin() + static_cast<std::ptrdiff_t>(i)); continue; }
+            ++i;
         }
         for (CaptureTarget* target : wild.loaded()) {
             if (!target->hostile || !target->hittable() || target == m_engaged) continue; // el que pelea con el acompañante ya responde en updateDuel
@@ -3270,6 +3372,7 @@ struct Scene {
     // ---------------------------------------------------------------- Combate contra un legendario (estatua del inicio)
     static constexpr float LEGEND_HIT = 0.11f;        // fracción de vida del legendario que quita un movimiento de potencia 100 sin ventajas
     static constexpr float LEGEND_ZONE_SCALE = 1.5f;  // lo que pegan sus zonas respecto a un salvaje normal
+    bool m_legendCaught = false;                      // el legendario acaba de ser capturado: no se muestra el aviso de que se marcha
     std::vector<int> m_legendList;                    // índices (en data().species) de los legendarios que se pueden invocar
 
     public:
@@ -3321,11 +3424,12 @@ struct Scene {
     bool legendMove(int slot) {
         CaptureTarget* boss = legend.active ? wild.foe() : nullptr;
         OwnedPokemon* mine = storage.activeMut();
-        if (!boss || !mine || storage.fainted(*mine) || slot < 0 || slot >= 4 || legend.cooldown[static_cast<size_t>(slot)] > 0.0f || legend.surrendered) return false;
+        if (!boss || !mine || storage.fainted(*mine) || slot < 0 || slot >= 4 || legend.cooldown[static_cast<size_t>(slot)] > 0.0f || legend.busy > 0.0f || legend.surrendered) return false; // un solo movimiento a la vez
         const Move* move = m_data->move(mine->moves[static_cast<size_t>(slot)]);
         const PokemonSpecies* me = m_data->speciesById(mine->speciesId);
         const PokemonSpecies* foe = m_data->speciesById(boss->speciesId());
         if (!move || !me || !foe) return false;
+        legend.busy = LegendFight::MOVE_LOCK;
         if (!move->damaging()) { // movimiento de estado: se protege un momento
             legend.shield = LegendFight::SHIELD_SECONDS;
             legend.cooldown[static_cast<size_t>(slot)] = 7.0f;
@@ -3349,7 +3453,7 @@ struct Scene {
     void updateLegend(float dt) {
         if (!legend.active) return;
         CaptureTarget* boss = wild.foe();
-        if (!boss || !wild.foeActive()) { endLegend(wild.foeActive() ? std::string() : std::string("El legendario ya no está")); return; }
+        if (!boss || !wild.foeActive()) { endLegend(wild.foeActive() || m_legendCaught ? std::string() : std::string("El legendario ya no está")); m_legendCaught = false; return; }
         const float cx = boss->body.position.x - legend.origin.x, cz = boss->body.position.z - legend.origin.z;
         const float px = player.body.position.x - legend.origin.x, pz = player.body.position.z - legend.origin.z;
         if (m_respawn > 0.0f || storage.teamWiped() || inFarm() || battle || px * px + pz * pz > LegendFight::END_DISTANCE * LegendFight::END_DISTANCE) { endLegend("El legendario se marcha"); return; }

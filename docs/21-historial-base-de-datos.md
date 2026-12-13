@@ -8,6 +8,12 @@
 
 Cada sección describe el cambio respecto a la versión anterior. Los scripts `neon_vNN.sql` se aplican en orden y no se repiten.
 
+## Cambios v81
+
+- Los legendarios (rareza Legendario) suman 680 de estadísticas base.
+- Darkrai y Cresselia pasan a rareza Excepcional: salen solos, de noche y en un único hábitat cada uno (caverna profunda y campo de flores), con muy poca probabilidad.
+- Las franjas de nivel salvaje las calcula ahora el motor por etapa evolutiva para todas las especies; las columnas `min_level`, `max_level` y `stat_level_cap` quedan como referencia.
+
 ## Cambios v80
 
 - Nueva generación 4 (Sinnoh) con las especies 422 a 486, con sus evoluciones, hábitats, habilidades, condiciones y movimientos.

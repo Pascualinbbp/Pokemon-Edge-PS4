@@ -36,6 +36,9 @@ class WildField {
     static constexpr float PACK_CHANCE = 0.26f;     // probabilidad de que un pokémon que nace sea el primero de una manada
     static constexpr int PACK_MIN = 3, PACK_MAX = 5; // tamaño de una manada (el líder incluido)
     static constexpr float ALPHA_CHANCE = 0.45f;    // probabilidad de que una manada tenga alfa (su líder)
+    static constexpr float SOLO_ALPHA_CHANCE = 0.04f; // probabilidad de que un pokémon que nace suelto sea un alfa sin manada
+    static constexpr float EVOLVED_ALPHA_CHANCE = 0.5f; // probabilidad de que el alfa sea la forma evolucionada de su especie
+    static constexpr float TERRITORY_RADIUS = 30.0f; // territorio de un alfa: dentro de este radio de su punto no nace otro alfa
     static constexpr float PACK_RADIUS_MIN = 2.0f, PACK_RADIUS_MAX = 4.5f; // a qué distancia del líder nacen los demás
     static constexpr int DEEP_TRIES = 80;           // las galerías ocupan poco del chunk: se prueban más puntos (y bajo tierra no hay semicírculo)
 
@@ -259,22 +262,68 @@ class WildField {
         return (std::clamp)(static_cast<int>(count), 0, MAX_DEEP);
     }
 
-    // Con cierta probabilidad el pokémon recién colocado es el líder de una manada: nacen junto a él otros de su especie (de niveles propios) y, a veces, él es el alfa.
-    // Devuelve los demás miembros (el llamador los añade al chunk tras el líder, sin pasar de su capacidad).
+    // ¿Hay algún alfa vivo cuyo territorio (círculo de TERRITORY_RADIUS alrededor de su punto) contenga el punto? Ahí no puede nacer otro alfa.
+    bool alphaClaims(float x, float z) const {
+        const int col = static_cast<int>(std::floor((x + Physics::World::HALF_SIZE) / CHUNK)), row = static_cast<int>(std::floor((z + Physics::World::HALF_SIZE) / CHUNK));
+        for (int r = row - 2; r <= row + 2; ++r) for (int c = col - 2; c <= col + 2; ++c) {
+            if (r < 0 || r >= CHUNKS || c < 0 || c >= CHUNKS) continue;
+            for (const CaptureTarget& other : m_chunks[r * CHUNKS + c].wilds) {
+                if (!other.alpha || other.gone()) continue;
+                const float dx = other.homeX() - x, dz = other.homeZ() - z;
+                if (dx * dx + dz * dz < TERRITORY_RADIUS * TERRITORY_RADIUS) return true;
+            }
+        }
+        return false;
+    }
+
+    // Forma evolucionada por nivel de la especie (índice en data.species) o -1.
+    static int evolvedIndex(const GameData& data, const PokemonSpecies& species) {
+        for (const Evolution& e : species.evolutions) {
+            if (e.method != Evolution::Method::LEVEL) continue;
+            for (size_t i = 0; i < data.species.size(); ++i) if (data.species[i].id == e.toId && !data.legendary(data.species[i]) && !PokemonRules::solitary(data.species[i])) return static_cast<int>(i);
+        }
+        return -1;
+    }
+
+    // Convierte al pokémon en alfa: a veces es la forma evolucionada de su especie (con un nivel de esa etapa) y, si no, el más alto de la manada. Devuelve su nivel.
+    int promote(CaptureTarget& leader, const GameData& data) {
+        const int index = leader.speciesIndex();
+        const PokemonSpecies& base = data.species[static_cast<size_t>(index)];
+        int use = index, level = (std::max)(leader.level(), (std::min)(base.minLevel + 2, PokemonRules::bandTop(base)));
+        const int evo = evolvedIndex(data, base);
+        if (evo >= 0 && RandomUtil::range(0.0f, 1.0f) < EVOLVED_ALPHA_CHANCE) {
+            const PokemonSpecies& form = data.species[static_cast<size_t>(evo)];
+            const int low = form.minLevel;
+            const int high = (std::max)(low, (std::min)(PokemonRules::bandTop(form), PokemonRules::bandTop(base) + 2));
+            use = evo;
+            level = RandomUtil::integer(low, high);
+            leader.setMotion(form.floats, form.flies, form.skates, form.glides);
+        }
+        leader.alpha = true;
+        leader.setSpecies(use, data.species[static_cast<size_t>(use)].id, level, leader.shiny());
+        return level;
+    }
+
+    // Con cierta probabilidad el pokémon recién colocado es el líder de una manada: nacen junto a él otros de su especie (de niveles parecidos) y, a veces, él es el alfa.
+    // Un alfa también puede nacer solo. Devuelve los demás miembros (el llamador los añade al chunk tras el líder, sin pasar de su capacidad).
     std::vector<CaptureTarget> makePack(int slack, CaptureTarget& leader, const DirectX::XMFLOAT2& at, float y, bool deep, const GameData& data, const HabitatMap& habitats) {
         std::vector<CaptureTarget> members;
         const int index = leader.speciesIndex();
-        if (index < 0 || index >= static_cast<int>(data.species.size()) || leader.swimsNow() || data.legendary(data.species[static_cast<size_t>(index)])) return members;
-        if (RandomUtil::range(0.0f, 1.0f) >= PACK_CHANCE) return members;
+        if (index < 0 || index >= static_cast<int>(data.species.size()) || leader.swimsNow()) return members;
+        const PokemonSpecies& species = data.species[static_cast<size_t>(index)];
+        if (data.legendary(species) || PokemonRules::solitary(species)) return members;
+        const bool free = !alphaClaims(at.x, at.y);
+        if (RandomUtil::range(0.0f, 1.0f) >= PACK_CHANCE) { // sin manada: a veces, un alfa solitario
+            if (free && RandomUtil::range(0.0f, 1.0f) < SOLO_ALPHA_CHANCE) { leader.packId = ++m_nextPack; promote(leader, data); }
+            return members;
+        }
         const int size = RandomUtil::integer(PACK_MIN, PACK_MAX);
         if (size > slack) return members; // 'slack' = huecos libres del chunk descontando los que aún se colocarán (la capacidad no puede crecer: Scene guarda punteros)
-        const PokemonSpecies& species = data.species[static_cast<size_t>(index)];
         const int pack = ++m_nextPack;
         leader.packId = pack;
-        if (RandomUtil::range(0.0f, 1.0f) < ALPHA_CHANCE) { // el alfa: el nivel más alto de su etapa
-            leader.alpha = true;
-            leader.setSpecies(index, species.id, PokemonRules::alphaLevel(species), leader.shiny());
-        }
+        const int leaderLevel = leader.level();
+        const bool alpha = free && RandomUtil::range(0.0f, 1.0f) < ALPHA_CHANCE; // un territorio no admite dos alfas
+        const int reference = alpha ? promote(leader, data) : leaderLevel;
         for (int i = 1; i < size; ++i) {
             for (int attempt = 0; attempt < 8; ++attempt) {
                 const float angle = RandomUtil::range(0.0f, 6.2831853f), radius = RandomUtil::range(PACK_RADIUS_MIN, PACK_RADIUS_MAX);
@@ -289,7 +338,7 @@ class WildField {
                 }
                 CaptureTarget member;
                 member.place(x, memberY, z, RandomUtil::range(-3.14159265f, 3.14159265f), deep);
-                member.setSpecies(index, species.id, PokemonRules::rollLevel(species), PokemonRules::rollShiny());
+                member.setSpecies(index, species.id, PokemonRules::packMemberLevel(species, reference, alpha), PokemonRules::rollShiny());
                 member.setSwims(false);
                 member.setMotion(species.floats, species.flies, species.skates, species.glides);
                 member.packId = pack;
