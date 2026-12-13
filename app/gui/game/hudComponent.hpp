@@ -4,6 +4,7 @@
 #include "imgui.h"
 #include "minimapComponent.hpp"
 #include "../style/guiPopup.hpp"
+#include "../style/guiCards.hpp"
 #include "../style/guiPrompts.hpp"
 #include "../style/icons/itemIcon.hpp"
 #include "../style/icons/teamCircle.hpp"
@@ -286,6 +287,56 @@ namespace HudComponent {
 
         // Ayudas de controles contextuales (a la izquierda): las básicas siempre y, según lo que se haga, las del modo
         // captura o la de interactuar con lo que hay cerca. El icono cambia solo según el dispositivo en uso.
+        // Combate contra un legendario (estatua del inicio): elección junto a la estatua y, en combate, su vida y el menú de movimientos.
+        inline void drawLegend(ImDrawList* dl, const GameStatus& status, InputDevice device) {
+            const GameStatus::LegendHud& l = status.legend;
+            const ImVec2 screen = ImGui::GetIO().DisplaySize;
+            const bool pad = device != InputDevice::KEYBOARD_MOUSE;
+            char text[128];
+            if (l.picking && !l.active) {
+                const ImVec2 c(screen.x * 0.5f, screen.y - 170.0f);
+                dl->AddRectFilled(ImVec2(c.x - 230.0f, c.y - 40.0f), ImVec2(c.x + 230.0f, c.y + 46.0f), IM_COL32(12, 14, 24, 200), 10.0f);
+                dl->AddRect(ImVec2(c.x - 230.0f, c.y - 40.0f), ImVec2(c.x + 230.0f, c.y + 46.0f), IM_COL32(255, 215, 90, 200), 10.0f, 0, 2.0f);
+                centered(dl, ImVec2(c.x, c.y - 22.0f), "ESTATUA DE LOS LEGENDARIOS", 0.85f, IM_COL32(255, 215, 90, 255));
+                centered(dl, ImVec2(c.x, c.y + 4.0f), l.choice.c_str(), 1.2f, IM_COL32(255, 255, 255, 255));
+                std::snprintf(text, sizeof(text), pad ? "L1 / R1: cambiar de legendario" : "Q / E: cambiar de legendario");
+                centered(dl, ImVec2(c.x, c.y + 30.0f), text, 0.75f, IM_COL32(200, 205, 220, 230));
+            }
+            if (!l.active) return;
+            // Barra del legendario, arriba en el centro.
+            const float w = 520.0f;
+            const ImVec2 top(screen.x * 0.5f - w * 0.5f, 52.0f);
+            dl->AddRectFilled(ImVec2(top.x - 10.0f, top.y - 8.0f), ImVec2(top.x + w + 10.0f, top.y + 56.0f), IM_COL32(12, 14, 24, 200), 10.0f);
+            std::snprintf(text, sizeof(text), "%s  Nv. %d", l.bossName.c_str(), l.bossLevel);
+            centered(dl, ImVec2(top.x + w * 0.5f, top.y + 8.0f), text, 1.0f, IM_COL32(255, 235, 170, 255));
+            dl->AddRectFilled(ImVec2(top.x, top.y + 26.0f), ImVec2(top.x + w, top.y + 42.0f), IM_COL32(40, 20, 24, 255), 5.0f);
+            const float hp = (std::clamp)(l.bossHp, 0.0f, 1.0f);
+            if (hp > 0.0f) dl->AddRectFilled(ImVec2(top.x, top.y + 26.0f), ImVec2(top.x + w * hp, top.y + 42.0f), hp > 0.5f ? IM_COL32(90, 210, 110, 255) : hp > 0.2f ? IM_COL32(240, 190, 60, 255) : IM_COL32(235, 70, 60, 255), 5.0f);
+            if (l.surrendered) centered(dl, ImVec2(screen.x * 0.5f, top.y + 74.0f), "SE HA RENDIDO: ¡CAPTÚRALO CON UNA POKÉBALL!", 0.95f, IM_COL32(120, 255, 170, 255));
+            if (l.shield > 0.0f) centered(dl, ImVec2(screen.x * 0.5f, top.y + 74.0f), "PROTEGIDO", 0.9f, IM_COL32(150, 220, 255, 255));
+            if (l.surrendered || l.moves.empty()) return;
+            // Menú de movimientos, abajo en el centro.
+            const float cardW = 190.0f, cardH = 62.0f, gap = 12.0f;
+            const int count = static_cast<int>(l.moves.size());
+            const float startX = screen.x * 0.5f - (cardW * count + gap * (count - 1)) * 0.5f, y = screen.y - 120.0f;
+            for (int i = 0; i < count; ++i) {
+                const GameStatus::LegendHud::Move& m = l.moves[static_cast<size_t>(i)];
+                const ImVec2 a(startX + i * (cardW + gap), y), b(a.x + cardW, a.y + cardH);
+                const bool chosen = i == l.selected, ready = m.cooldown <= 0.0f;
+                dl->AddRectFilled(a, b, IM_COL32(16, 18, 30, ready ? 225 : 170), 8.0f);
+                dl->AddRectFilled(a, ImVec2(a.x + 7.0f, b.y), m.typeId >= 0 ? GuiCards::typeColor(m.typeId) : IM_COL32(150, 150, 160, 255), 8.0f, ImDrawFlags_RoundCornersLeft);
+                dl->AddRect(a, b, chosen ? IM_COL32(255, 235, 120, 255) : IM_COL32(90, 95, 120, 200), 8.0f, 0, chosen ? 3.0f : 1.5f);
+                if (!ready) {
+                    const float k = (std::clamp)(m.cooldown / (std::max)(m.total, 0.1f), 0.0f, 1.0f);
+                    dl->AddRectFilled(ImVec2(a.x + 7.0f, a.y + cardH - 6.0f), ImVec2(a.x + 7.0f + (cardW - 7.0f) * (1.0f - k), b.y), IM_COL32(120, 200, 255, 210), 0.0f);
+                }
+                std::snprintf(text, sizeof(text), "%d  %s", i + 1, m.name.c_str());
+                dl->AddText(ImVec2(a.x + 16.0f, a.y + 10.0f), ready ? IM_COL32(255, 255, 255, 255) : IM_COL32(150, 155, 170, 255), text);
+                dl->AddText(ImVec2(a.x + 16.0f, a.y + 34.0f), IM_COL32(170, 175, 195, 230), m.damaging ? (ready ? "Ataque" : "Recargando") : (ready ? "Protección" : "Recargando"));
+            }
+            centered(dl, ImVec2(screen.x * 0.5f, y + cardH + 22.0f), pad ? "L1 / R1: elegir   Triángulo: usar" : "1-4: usar   Q / E: elegir   R: usar el elegido", 0.75f, IM_COL32(200, 205, 220, 230));
+        }
+
         inline void drawHints(ImDrawList* dl, const GameStatus& status, InputDevice device) {
             using GuiPrompts::Action;
             struct Hint {
@@ -512,6 +563,7 @@ namespace HudComponent {
         detail::drawTeam(dl, status);
         detail::drawRadio(dl, status);
         detail::drawHints(dl, status, device);
+        detail::drawLegend(dl, status, device);
 
         detail::drawWorldPrompts(dl, status, device);
         detail::drawPrompts(dl, status, device);

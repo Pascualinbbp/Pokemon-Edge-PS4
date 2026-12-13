@@ -167,6 +167,18 @@ En la ficha, bajo los EVs, aparecen los botones de Vitamina, Chapa plata y Chapa
 - Las Honorballs de regalo de la tienda se entregan juntas y el aviso muestra la cantidad total recibida.
 - Al elegir inicial, la pantalla muestra el nombre de cada opción y el aviso final confirma cuál elegiste.
 
+## Estatua de legendarios
+
+- En el punto de inicio hay una estatua. Con la acción de interactuar se elige un legendario (Q/E o L1/R1) y se invoca.
+- El legendario queda fijo en una zona de combate y ataca con zonas visibles en el suelo: círculos sobre el compañero, ondas alrededor del legendario y haces hacia el compañero.
+- El compañero sigue al jugador, que se mueve para esquivar las zonas.
+- Los movimientos del compañero se eligen en un menú de cuatro: teclas 1 a 4, Q/E para recorrer y R para lanzar el elegido; en mando, L1/R1 y triángulo. Los de estado levantan un escudo breve; los de daño tienen enfriamiento.
+- Al quedar con poca vida el legendario se rinde y se puede capturar con el flujo normal.
+
+## Entrenadores iniciales
+
+Cada entrenador recoge una sola starterball. El plazo de llegada solo corre mientras la máquina está cerca del jugador, así que no se consumen iniciales sin entrenador visible.
+
 ---
 
 Anterior: [Controles](02-controles.md)  |  [Índice](../README.md)  |  Siguiente: [Combate y movimientos](04-combate.md)

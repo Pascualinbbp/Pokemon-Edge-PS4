@@ -59,6 +59,15 @@ Los botones se asignan por posición, por lo que equivalen en cualquier mando.
 - Mandos soportados: DualShock 4 y DualSense (scePad).
 - Al perder el foco de la ventana, el juego se pausa automáticamente.
 
+## Combate contra legendarios
+
+| Acción | Teclado | Mando |
+|---|---|---|
+| Elegir legendario en la estatua | Q / E | L1 / R1 |
+| Recorrer movimientos | Q / E | L1 / R1 |
+| Lanzar el movimiento elegido | R | Triángulo |
+| Lanzar un movimiento directo | 1 a 4 | - |
+
 ---
 
 Anterior: [Instalación](01-instalacion.md)  |  [Índice](../README.md)  |  Siguiente: [Jugabilidad](03-jugabilidad.md)

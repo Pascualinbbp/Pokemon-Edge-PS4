@@ -24,5 +24,12 @@ namespace PokemonRules {
     inline bool rollShiny() { return RandomUtil::roll(SHINY_CHANCE); }
 
     // Nivel con el que aparece un pokémon salvaje de la especie.
-    inline int rollLevel(const PokemonSpecies& species) { return RandomUtil::integer(species.minLevel, species.maxLevel); }
+    // Techo de la franja de nivel salvaje de su etapa: una etapa que evoluciona nunca pasa del nivel en que evoluciona (su tope de estadísticas), aunque la base de datos diga otra cosa.
+    inline int bandTop(const PokemonSpecies& species) {
+        return (std::max)(1, (species.statCap > 0 && species.statCap < 100) ? (std::min)(species.maxLevel, species.statCap) : species.maxLevel);
+    }
+    // Nivel de un salvaje: al azar dentro de la franja de su etapa.
+    inline int rollLevel(const PokemonSpecies& species) { return RandomUtil::integer((std::min)(species.minLevel, bandTop(species)), bandTop(species)); }
+    // El alfa de una manada: lo más alto que da su etapa.
+    inline int alphaLevel(const PokemonSpecies& species) { return bandTop(species); }
 }

@@ -37,7 +37,8 @@ struct EffectSpec {
         ILLUSION,         // el primer golpe que recibe lo esquiva y rompe la ilusión
         STANCE,           // postura: ataca fuerte al atacar y se protege con movimientos de estado
         HERO,             // tras salir del campo vuelve más fuerte
-        SKILL_LINK        // sus movimientos encadenados golpean el máximo de veces
+        SKILL_LINK,       // sus movimientos encadenados golpean el máximo de veces
+        ROTOM_FORM        // adopta la forma (tipo) que casa con su compañero en combates dobles
     };
     enum class Stat { ATTACK, DEFENSE, SP_ATTACK, SP_DEFENSE, SPEED, ACCURACY, EVASION, COUNT };
     enum class Status { NONE, BURN, SOAKED, ROOTED, PARALYSIS, FROZEN, CRUSHED, POISON, WEIGHED, DESTABILIZED, CONFUSED, INFESTED, CRACKED, POSSESSED, INDIGNANT, SWINDLED, RUSTED, BEWITCHED, STUNNED, COUNT };
@@ -67,7 +68,7 @@ struct EffectSpec {
             { "PP_DRAIN", Kind::PP_DRAIN }, { "CRIT_DAMAGE", Kind::CRIT_DAMAGE }, { "KLUTZ", Kind::KLUTZ }, { "MOLD_BREAKER", Kind::MOLD_BREAKER }, { "IGNORE_STAGES", Kind::IGNORE_STAGES },
             { "WEATHER_NEGATE", Kind::WEATHER_NEGATE }, { "FLINCH_IMMUNE", Kind::FLINCH_IMMUNE }, { "PRIORITY_STATUS", Kind::PRIORITY_STATUS }, { "PROTEAN", Kind::PROTEAN },
             { "REFLECT_STATUS", Kind::REFLECT_STATUS }, { "REFLECT_DROPS", Kind::REFLECT_DROPS }, { "COPY_BOOSTS", Kind::COPY_BOOSTS }, { "TRACE", Kind::TRACE }, { "TRANSFORM", Kind::TRANSFORM },
-            { "COPY_ALLY", Kind::COPY_ALLY }, { "HEAL_ALLY", Kind::HEAL_ALLY }, { "ILLUSION", Kind::ILLUSION }, { "STANCE", Kind::STANCE }, { "HERO", Kind::HERO }, { "SKILL_LINK", Kind::SKILL_LINK } };
+            { "COPY_ALLY", Kind::COPY_ALLY }, { "HEAL_ALLY", Kind::HEAL_ALLY }, { "ILLUSION", Kind::ILLUSION }, { "STANCE", Kind::STANCE }, { "HERO", Kind::HERO }, { "SKILL_LINK", Kind::SKILL_LINK }, { "ROTOM_FORM", Kind::ROTOM_FORM } };
         for (const auto& entry : N) if (t == entry.first) return entry.second;
         return Kind::NONE;
     }

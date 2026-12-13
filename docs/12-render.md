@@ -40,8 +40,9 @@ El comportamiento del árbol (colisión, tala, crecimiento) no depende del nivel
 - **Mapa de sombras:** 3072x3072, proyección ortográfica fija desde la luz activa (sol o luna), filtrado 3x3 con comparación por hardware.
 - **Mallas de sombra:** los árboles de etapa 2 y 3 proyectan sombra con una malla propia simplificada (`<id>_<etapa>_shadow.glb`, unos 1100 triángulos de media, derivada del nivel `_lod`). Si falta el archivo se usa `_lod`. La malla es fija, sin cambios por distancia, para que la sombra no parpadee al acercarse o alejarse.
 - **Coste:** el pase de sombras en un bosque pasó de 300.000-1.300.000 triángulos por fotograma a unos 80.000-150.000.
-- **Cuevas:** al estar bajo tierra solo proyectan sombra los objetos dentro de una banda vertical alrededor de la cámara (hasta 3,5 por encima y 8 por debajo). En superficie se descartan los objetos más de 14 por debajo. Así las sombras de los árboles de la superficie no caen dentro de las cuevas.
-- **Histéresis:** la detección de cueva usa dos umbrales de oscuridad (entrar a 0,55, salir a 0,30) para que el filtro no alterne en la frontera.
+- **Cuevas:** el estado bajo tierra lo da la escena (`player.body.underground`). Bajo tierra solo proyectan sombra los objetos situados por debajo de la superficie, y en superficie solo los de la superficie. Cada objeto guarda un indicador `cave` que se calcula una vez por fotograma comparando su altura con el suelo del mundo.
+- **Luz de cueva:** bajo tierra se sustituye la luz del sol por una luz cálida fija y un ambiente propio, para que las sombras sean las de la cueva y no cambien con la hora.
+- **Estabilidad:** se eliminó la histéresis por oscuridad que alternaba el filtro. Los árboles aplican un sesgo de profundidad extra (`soft`) para evitar el moteado por la malla simplificada.
 
 ## Precarga
 

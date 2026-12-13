@@ -106,4 +106,19 @@ struct GameStatus {
     float radioFade = 0.0f;
     float radioCursorX = 0.0f, radioCursorY = 0.0f;
     int radioHover = -1;
+
+    // Combate contra un legendario invocado en la estatua del inicio: elección del legendario junto a la estatua y, en combate, su vida y el menú de movimientos.
+    struct LegendHud {
+        bool picking = false;           // junto a la estatua sin legendario invocado
+        std::string choice;             // el legendario que se invocará
+        bool active = false;            // combate en curso
+        bool surrendered = false;       // se ha rendido: ya se puede capturar
+        std::string bossName;
+        int bossLevel = 0;
+        float bossHp = 1.0f;
+        float shield = 0.0f;            // segundos de protección que quedan
+        int selected = 0;               // movimiento resaltado
+        struct Move { std::string name; int typeId = -1; float cooldown = 0.0f; float total = 1.0f; bool damaging = true; };
+        std::vector<Move> moves;
+    } legend;
 };

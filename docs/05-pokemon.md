@@ -24,23 +24,12 @@ Cada etapa tiene un nivel tope de estadísticas (`stat_level_cap`). Por encima d
 
 | Línea | Etapa 1 | Etapa 2 | Etapa 3 |
 |---|---|---|---|
-| Tres etapas | hasta 16 | hasta 36 | hasta 100 |
-| Dos etapas | hasta 32 | hasta 100 | - |
-| Sin evolución | hasta 100 | - | - |
-
-Todas las especies de una misma etapa evolucionan al mismo nivel (el tope de su etapa), salvo las que evolucionan por objeto o por evento.
-
-## Pokémon salvajes
-
-Los salvajes nacen con un nivel dentro de la franja de su etapa (`min_level` y `max_level`):
-
-| Línea | Etapa 1 | Etapa 2 | Etapa 3 |
-|---|---|---|---|
-| Tres etapas | 2-16 | 17-36 | 37-70 |
-| Dos etapas | 2-32 | 33-60 | - |
-| Sin evolución | 10-60 | - | - |
+| Tres etapas | 1-16 | 17-36 | 37-100 |
+| Dos etapas | 1-32 | 33-100 | - |
+| Sin evolución | 1-100 | - | - |
 
 - Las formas que se obtienen por piedra u objeto nunca aparecen salvajes: solo sus etapas anteriores.
+- Un salvaje nunca sale por encima del tope de su etapa salvo en la última: un Torchic no puede aparecer por encima del nivel 16.
 - Las formas por evento (Magikarp con cascadas, Primeape por debilitamiento) sí aparecen salvajes en su forma evolucionada.
 
 ## Tyrogue
@@ -65,6 +54,26 @@ Cada especie tiene una lista fija de movimientos por nivel en `pokemon_move (pok
 - Al subir de nivel aprende el movimiento que su lista fije para ese nivel. Si ya lleva 4, el juego pregunta si olvida uno.
 - Al evolucionar aprende lo que la nueva especie tenga hasta su nivel actual.
 - Las especies sin lista usan el sistema anterior (aprendizaje aleatorio por tipo).
+
+## Cuarta generación
+
+Sinnoh se añade con la generación 4 (especies 422 a 486). Los iniciales son Turtwig, Chimchar y Piplup. Rotom no tiene formas separadas: su habilidad Cambio de Forma (`ROTOM_FORM`) lo adapta a su compañero en combates dobles.
+
+| Compañero de tipo | Forma |
+|---|---|
+| Fuego | Horno |
+| Agua | Lavadora |
+| Hielo | Nevera |
+| Volador | Ventilador |
+| Planta | Corte |
+
+Sin compañero adecuado conserva sus tipos propios (eléctrico y fantasma).
+
+## Manadas y alfas
+
+- Una parte de los salvajes sale en manada: de tres a cinco ejemplares de la misma especie, cada uno con su nivel.
+- Algunas manadas tienen un alfa: más grande, con corona de estrellas rojas y del nivel máximo de su etapa.
+- Si el jugador se acerca a un alfa, este ataca a su pokémon y la manada entera entra en el combate. Al alejarse lo bastante, la manada se calma.
 
 ---
 

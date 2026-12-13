@@ -83,6 +83,8 @@ class Renderer3D {
         DirectX::XMFLOAT4 sphere = { 0.0f, 0.0f, 0.0f, -1.0f }; // esfera envolvente en el mundo (w < 0: sin esfera, nunca se descarta)
         DirectX::XMFLOAT2 fade = { 1.0f, 0.0f };  // fundido de nivel de detalle (ver ObjectConstants::fade)
         bool visible = true;                      // false: solo proyecta sombra (no se dibuja en pantalla)
+        float soft = 0.0f;                        // 1: el objeto proyecta su sombra con una malla simplificada (árboles): al recibirla se tolera ese desajuste para que no se moteen sus hojas
+        bool cave = false;                        // el objeto está en la capa de cuevas (bajo el terreno): solo proyecta sombra en las cuevas
     };
 
     // Los seis planos de un volumen de visión (cámara o luz), con la normal hacia dentro.
@@ -159,6 +161,8 @@ class Renderer3D {
     void addPotionFx(const Scene& scene, DirectX::CXMMATRIX hand);
     void addFootprints(const Scene& scene);
     void addMachine();
+    void addStatue(const Scene& scene);
+    void addLegendZones(const Scene& scene);
     void addPortal(const Portal& portal, const DirectX::XMFLOAT3& accent);
     void addFarm(const Scene& scene);
     void addProfessor(const Scene& scene);
@@ -168,7 +172,7 @@ class Renderer3D {
     void addBattle(const Scene& scene);
     void addCreature(const DirectX::XMFLOAT3& position, float size, float yaw, int speciesId, bool shiny);
     void setObject(ID3D11DeviceContext* context, DirectX::CXMMATRIX world, DirectX::CXMMATRIX worldViewProj,
-        const DirectX::XMFLOAT4& tint, float fade = 1.0f, bool fadeInvert = false) const;
+        const DirectX::XMFLOAT4& tint, float fade = 1.0f, bool fadeInvert = false, float soft = 0.0f) const;
     void drawIndexed(ID3D11DeviceContext* context, const Mesh& mesh) const;
     void drawAll(ID3D11DeviceContext* context, DirectX::CXMMATRIX viewProj, bool shadowPass) const;
     void drawGlow(ID3D11DeviceContext* context, DirectX::CXMMATRIX viewProj) const;
@@ -204,7 +208,7 @@ class Renderer3D {
     std::vector<Chunk> m_terrain; // relieve coloreado según hábitat, altura y pendiente; se rehace cuando cambia el mapa
     std::vector<Chunk> m_water;   // superficie del agua (mar, ríos, lagos, charcas, cascadas)
     mutable bool m_inCave = false;                       // la cámara está bajo tierra: el mapa de sombras solo usa objetos de esa capa
-    static constexpr float kCaveCeiling = 3.5f, kCaveFloorBelow = 14.0f, kCaveDepth = 8.0f; // margen de capa sobre/bajo la cámara (en una cueva, lo de la superficie queda por encima del techo)
+    const Scene* m_scene = nullptr;                      // la escena que se está recogiendo (para saber en qué capa está cada objeto)
     std::vector<Chunk> m_cave;    // galerías de cuevas y minas
     std::vector<Chunk> m_caveWater; // agua subterránea
     float m_clock = 0.0f;           // tiempo de la escena que se está dibujando (animaciones de adorno)

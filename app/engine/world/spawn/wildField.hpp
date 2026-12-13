@@ -5,6 +5,7 @@
 #include <utility>
 #include <vector>
 #include "../entities/captureTarget.hpp"
+#include "../rules/pokemonRules.hpp"
 #include "../habitat/habitatMap.hpp"
 #include "../../physics/physicsWorld.hpp"
 #include "../../../models/gameData.hpp"
@@ -32,6 +33,10 @@ class WildField {
     static constexpr float UNLOAD_RADIUS = 95.0f;   // fuera de este, desaparece (el margen evita parpadeos)
     static constexpr float EDGE = 1.5f;             // separación de los pokémon al borde de su chunk
     static constexpr int POINT_TRIES = 10;
+    static constexpr float PACK_CHANCE = 0.26f;     // probabilidad de que un pokémon que nace sea el primero de una manada
+    static constexpr int PACK_MIN = 3, PACK_MAX = 5; // tamaño de una manada (el líder incluido)
+    static constexpr float ALPHA_CHANCE = 0.45f;    // probabilidad de que una manada tenga alfa (su líder)
+    static constexpr float PACK_RADIUS_MIN = 2.0f, PACK_RADIUS_MAX = 4.5f; // a qué distancia del líder nacen los demás
     static constexpr int DEEP_TRIES = 80;           // las galerías ocupan poco del chunk: se prueban más puntos (y bajo tierra no hay semicírculo)
 
     // Los pokémon solo nacen en el semicírculo que el jugador tiene delante (hacia donde mira la cámara, yaw).
@@ -66,7 +71,7 @@ class WildField {
             const bool doSurface = !pendingChunk.populated, doDeep = !pendingChunk.deepDone && deepAllowed(pendingChunk.distance);
             const int count = doSurface ? countFor(col, row, data, habitats) : 0, deep = doDeep ? deepCountFor(col, row, data, habitats) : 0;
             if (alive + count + deep > MAX_IN_ZONE) break;
-            alive += populate(col, row, count, deep, doSurface, doDeep, playerX, playerZ, habitats, assign);
+            alive += populate(col, row, count, deep, doSurface, doDeep, playerX, playerZ, data, habitats, assign);
             if (alive >= MAX_IN_ZONE) break;
         }
 
@@ -254,8 +259,49 @@ class WildField {
         return (std::clamp)(static_cast<int>(count), 0, MAX_DEEP);
     }
 
+    // Con cierta probabilidad el pokémon recién colocado es el líder de una manada: nacen junto a él otros de su especie (de niveles propios) y, a veces, él es el alfa.
+    // Devuelve los demás miembros (el llamador los añade al chunk tras el líder, sin pasar de su capacidad).
+    std::vector<CaptureTarget> makePack(int slack, CaptureTarget& leader, const DirectX::XMFLOAT2& at, float y, bool deep, const GameData& data, const HabitatMap& habitats) {
+        std::vector<CaptureTarget> members;
+        const int index = leader.speciesIndex();
+        if (index < 0 || index >= static_cast<int>(data.species.size()) || leader.swimsNow() || data.legendary(data.species[static_cast<size_t>(index)])) return members;
+        if (RandomUtil::range(0.0f, 1.0f) >= PACK_CHANCE) return members;
+        const int size = RandomUtil::integer(PACK_MIN, PACK_MAX);
+        if (size > slack) return members; // 'slack' = huecos libres del chunk descontando los que aún se colocarán (la capacidad no puede crecer: Scene guarda punteros)
+        const PokemonSpecies& species = data.species[static_cast<size_t>(index)];
+        const int pack = ++m_nextPack;
+        leader.packId = pack;
+        if (RandomUtil::range(0.0f, 1.0f) < ALPHA_CHANCE) { // el alfa: el nivel más alto de su etapa
+            leader.alpha = true;
+            leader.setSpecies(index, species.id, PokemonRules::alphaLevel(species), leader.shiny());
+        }
+        for (int i = 1; i < size; ++i) {
+            for (int attempt = 0; attempt < 8; ++attempt) {
+                const float angle = RandomUtil::range(0.0f, 6.2831853f), radius = RandomUtil::range(PACK_RADIUS_MIN, PACK_RADIUS_MAX);
+                const float x = at.x + std::sin(angle) * radius, z = at.y + std::cos(angle) * radius;
+                float memberY;
+                if (deep) {
+                    if (!habitats.under().covered(x, z) || habitats.under().depthAt(x, z) > 0.4f) continue;
+                    memberY = habitats.under().floorAt(x, z);
+                } else {
+                    memberY = habitats.height(x, z);
+                    if (std::abs(memberY - y) > 1.2f) continue; // sin acantilados entre ellos
+                }
+                CaptureTarget member;
+                member.place(x, memberY, z, RandomUtil::range(-3.14159265f, 3.14159265f), deep);
+                member.setSpecies(index, species.id, PokemonRules::rollLevel(species), PokemonRules::rollShiny());
+                member.setSwims(false);
+                member.setMotion(species.floats, species.flies, species.skates, species.glides);
+                member.packId = pack;
+                members.push_back(std::move(member));
+                break;
+            }
+        }
+        return members;
+    }
+
     template <typename Assign>
-    int populate(int col, int row, int count, int deepCount, bool doSurface, bool doDeep, float px, float pz, const HabitatMap& habitats, Assign& assign) {
+    int populate(int col, int row, int count, int deepCount, bool doSurface, bool doDeep, float px, float pz, const GameData& data, const HabitatMap& habitats, Assign& assign) {
         Chunk& chunk = m_chunks[row * CHUNKS + col];
         chunk.wilds.reserve(MAX_PER_CHUNK); // sin realojar: Scene guarda punteros a estos pokémon
         int placed = 0, placedSurface = 0, placedDeep = 0;
@@ -267,9 +313,14 @@ class WildField {
             CaptureTarget wild;
             wild.place(at.x, y, at.y, RandomUtil::range(-3.14159265f, 3.14159265f), deep);
             if (!assign(wild)) continue;
+            const int toCome = count + deepCount - i - 1; // lo que falta por colocar en esta llamada
+            const int otherSide = (!doDeep && !chunk.deepDone ? MAX_DEEP : 0) + (!doSurface && !chunk.populated ? MAX_SURFACE : 0);
+            const int slack = MAX_PER_CHUNK - static_cast<int>(chunk.wilds.size()) - toCome - otherSide;
+            std::vector<CaptureTarget> members = makePack(slack, wild, at, y, deep, data, habitats);
             chunk.wilds.push_back(std::move(wild));
             ++placed;
             (deep ? placedDeep : placedSurface)++;
+            for (CaptureTarget& member : members) { chunk.wilds.push_back(std::move(member)); ++placed; }
         }
         // Un chunk que está detrás del jugador (o tapado por roca) no se da por poblado: se reintenta cuando quede a la vista.
         if (doSurface) chunk.populated = count == 0 || placedSurface > 0;
@@ -279,6 +330,7 @@ class WildField {
 
     CaptureTarget m_hooked;
     bool m_hookActive = false;
+    int m_nextPack = 0;
     bool m_playerUnder = false;
     std::function<bool(float, float, float)> m_visible;
     DirectX::XMFLOAT2 m_view = { 0.0f, 1.0f }; // hacia dónde mira el jugador (x, z)

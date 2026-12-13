@@ -18,6 +18,8 @@ class CaptureTarget {
     public:
     static constexpr float SIZE          = 1.2f;  // arista del cubo
     static constexpr float HALF          = SIZE * 0.5f;
+    static constexpr float ALPHA_SCALE   = 1.4f;  // el alfa de una manada es más grande
+    static constexpr float BOSS_SCALE    = 2.6f;  // y un legendario invocado, mucho más
     static constexpr float REFILL_DELAY  = 90.0f; // segundos fuera de juego antes de que el chunk lo renueve
     static constexpr float LEAVE_TIME    = 7.0f;  // segundos que tarda en desaparecer al agotársele el tiempo en el mundo (se aleja mientras tanto)
     static constexpr float LEAVE_REFILL  = 20.0f; // segundos tras desaparecer hasta que su sitio puede recibir otro
@@ -46,6 +48,15 @@ class CaptureTarget {
 
     Physics::Body body; // pasa por la misma física que el resto (suelo, paredes)
 
+    // Manadas: los pokémon de una manada comparten 'packId' (0 = suelto). El alfa es el líder: más grande, de nivel alto y agresivo. 'hostile' = ya ataca al compañero del jugador.
+    int packId = 0;
+    bool alpha = false;
+    bool hostile = false;
+    float strikeClock = 0.0f; // tiempo desde su último golpe (ataca por turnos propios)
+    bool boss = false;        // legendario invocado en la estatua: anclado en su zona de combate
+    bool swimsNow() const { return m_swims; }
+    void face(float x, float z) { m_yaw = std::atan2(x - body.position.x, z - body.position.z); m_heading = m_yaw; }
+
     CaptureTarget() {
         body.collisionRadius = HALF;
         body.collisionHeight = SIZE;
@@ -55,6 +66,7 @@ class CaptureTarget {
     // 'y' = altura de los pies (de ella depende si está bajo tierra o en la superficie); 'deep' = sale de una galería al renovarse.
     void place(float x, float y, float z, float yaw, bool deep = false) {
         attackers.clear();
+        packId = 0; alpha = false; hostile = false; boss = false; strikeClock = 0.0f;
         body.position = { x, y, z };
         body.underground = deep;
         m_deepSlot = deep;
@@ -173,7 +185,7 @@ class CaptureTarget {
     // Arista actual del cubo dibujado (se encoge al entrar en la bola).
     float scale() const {
         switch (m_state) {
-            case State::IDLE:      return SIZE * m_appear * m_appear * (3.0f - 2.0f * m_appear); // suavizado
+            case State::IDLE:      return SIZE * (alpha ? ALPHA_SCALE : boss ? BOSS_SCALE : 1.0f) * m_appear * m_appear * (3.0f - 2.0f * m_appear); // suavizado
             case State::CAPTURING: return SIZE * m_sequence.pokemonScale();
             default:               return 0.0f;
         }
@@ -333,6 +345,7 @@ class CaptureTarget {
     // Alterna paradas y paseos en una dirección al azar; si se aleja demasiado de su punto, vuelve hacia él.
     // Los que no nadan evitan el agua y los que nadan evitan la tierra: al acercarse al límite dan media vuelta hacia su punto.
     void wander(float dt, const Physics::World& world) {
+        if (boss) { body.velocity.x = body.velocity.z = 0.0f; return; } // el legendario no sale de su zona de combate
         if (m_fightClock > 0.0f && !m_leaving) { // peleando: encara a su rival y se acerca o se mantiene a distancia
             m_fightClock -= dt;
             const float fx = m_foe.x - body.position.x, fz = m_foe.y - body.position.z, dist = std::sqrt(fx * fx + fz * fz);

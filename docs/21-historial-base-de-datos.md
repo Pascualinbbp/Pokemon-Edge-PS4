@@ -8,6 +8,14 @@
 
 Cada sección describe el cambio respecto a la versión anterior. Los scripts `neon_vNN.sql` se aplican en orden y no se repiten.
 
+## Cambios v80
+
+- Nueva generación 4 (Sinnoh) con las especies 422 a 486, con sus evoluciones, hábitats, habilidades, condiciones y movimientos.
+- Iniciales: se marcan Turtwig, Chimchar y Piplup.
+- Nuevo efecto `ROTOM_FORM` y habilidad `Cambio de Forma` (id 65) para Rotom.
+- Franjas de aparición salvaje de todas las especies: sin evolución 1-100; dos etapas 1-32 y 33-100; tres etapas 1-16, 17-36 y 37-100.
+- El script comprueba al final los totales de estadísticas, movimientos, habilidades, hábitats y niveles.
+
 ## Cambios v79
 
 - Nueva columna `pokemon.stat_level_cap`: nivel hasta el que suben las estadísticas en cada etapa (16/36/100, 32/100 o 100).

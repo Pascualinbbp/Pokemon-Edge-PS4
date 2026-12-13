@@ -142,8 +142,8 @@ class StarterMachine {
     void update(float dt) {
         if (!open) return;
         if (refilled && emerge < 1.0f) emerge = (std::min)(1.0f, emerge + dt / EMERGE_SECONDS);
-        // El contador de llegadas va por su cuenta, se vea o no: cada vez que se cumple, un entrenador coge su inicial.
-        if (!talked && !balls.empty()) {
+        // El contador de llegadas solo corre con la máquina dentro del rango del jugador: cada vez que se cumple llega un entrenador, que coge una única starterball.
+        if (!talked && !balls.empty() && distanceToPlayer(POSITION.x, POSITION.z) <= LOAD_RANGE) {
             m_clock -= dt;
             if (m_clock <= 0.0f) { m_clock = m_interval; arrival(); }
         }
@@ -248,7 +248,7 @@ class StarterMachine {
         size_t pending = 0;
         for (const Visitor& v : visitors) if (!v.took) ++pending;
         if (pending >= balls.size()) return; // ya vienen tantos como pokéballs quedan
-        if (distanceToPlayer(POSITION.x, POSITION.z) > LOAD_RANGE) { takeOne(-1); return; }
+        if (distanceToPlayer(POSITION.x, POSITION.z) > LOAD_RANGE) return; // fuera del rango nadie viene: las starterballs solo las coge un entrenador que se ve
         for (int attempt = 0; attempt < 40; ++attempt) {
             const float angle = RandomUtil::range(0.0f, 6.2831853f);
             const float x = m_viewX + std::sin(angle) * (LOAD_RANGE - 0.5f), z = m_viewZ + std::cos(angle) * (LOAD_RANGE - 0.5f);
@@ -270,7 +270,6 @@ class StarterMachine {
             visitors.push_back(v);
             return;
         }
-        takeOne(-1); // no hay por dónde entrar: llega fuera de la vista
     }
 
     // Coge una starterball (de las que se ven, si hay) y la máquina se rellena con otra representante.
@@ -288,9 +287,9 @@ class StarterMachine {
     bool updateVisitor(Visitor& v, float dt) {
         v.age += dt;
         const float dPlayer = distanceToPlayer(v.pos.x, v.pos.z);
-        if (dPlayer > UNLOAD_RANGE) { // sale del rango: si aún no había cogido su pokéball, la coge fuera de la vista
-            if (!v.took && !talked) takeOne(-1);
-            return false;
+        if (dPlayer > UNLOAD_RANGE) { // sale del rango
+            return false; // se descarga sin coger nada: cada starterball solo se la lleva un entrenador que llega a cogerla
+
         }
         if (talked && v.state != Visitor::State::LEAVE) { v.state = Visitor::State::LEAVE; v.took = true; v.reach = 0.0f; } // Oak ya habló: se marcha sin coger nada
         const float mx = v.pos.x - POSITION.x, mz = v.pos.z - POSITION.z, dMachine = (std::max)(0.001f, std::sqrt(mx * mx + mz * mz));

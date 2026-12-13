@@ -80,6 +80,7 @@ namespace {
     constexpr float kOceanHalf = 1500.0f;
     constexpr float kHip = 0.62f;               // altura de la cadera del personaje
     constexpr float HOOK_ANIM_TIME = 1.5f;      // lo que dura la animación de recoger la caña con el pokémon enganchado
+    constexpr float kCaveLayerDepth = 1.5f; // un objeto más bajo que esto bajo el terreno está en la capa de cuevas
     constexpr float kShadowNormalOffset = 0.05f; // evita el moteado en superficies casi paralelas a la luz
     constexpr float kShadowDepthBias = 0.0001f;
 
@@ -128,10 +129,10 @@ namespace {
         // Fracción de luz directa que llega a un punto (1 = iluminado, 0 = en sombra). Promedia 3x3 lecturas
         // con comparación por hardware: el borde de la sombra (y la penumbra de una sombra tapada a medias) es suave.
         // 'ndl' = coseno entre la normal y la luz: con luz rasante el desplazamiento por la normal crece (si no, rayas y goteo de luz en el suelo y los troncos).
-        float Shadow(float3 wpos, float3 n, float ndl) {
+        float Shadow(float3 wpos, float3 n, float ndl, float soft) {
             float4 lp = mul(float4(wpos + n * ShadowParams.y * (1.0f + 3.0f * (1.0f - ndl)), 1.0f), LightViewProj);
             float2 uv = lp.xy * float2(0.5f, -0.5f) + 0.5f;
-            float depth = lp.z - ShadowParams.z;
+            float depth = lp.z - ShadowParams.z - soft * 0.0012f; // 'soft' (árboles): su sombra sale de una malla simplificada, así que la propia copa debe ignorarla
             if (uv.x < 0.0f || uv.x > 1.0f || uv.y < 0.0f || uv.y > 1.0f || lp.z > 1.0f) return 1.0f; // fuera del volumen de sombras: iluminado
             float2 edge = abs(uv * 2.0f - 1.0f);
             float edgeFade = smoothstep(0.80f, 1.0f, max(edge.x, edge.y)); // la sombra se funde hacia el borde del mapa en vez de cortarse de golpe
@@ -168,7 +169,7 @@ namespace {
             float3 n = normalize(input.nrm);
             float diffuse = saturate(dot(n, LightDir.xyz));
             float lit = 0.0f;
-            if (diffuse > 0.0f) lit = Shadow(input.wpos, n, diffuse);
+            if (diffuse > 0.0f) lit = Shadow(input.wpos, n, diffuse, 0.0f);
             float3 ambient = lerp(AmbientGround.rgb, AmbientSky.rgb, n.y * 0.5f + 0.5f);
             // El alfa del vértice indica cuánto se tiñe (1 = todo, 0 = conserva su color); el alfa del tinte es el brillo propio.
             float3 albedo = lerp(input.col.rgb, input.col.rgb * Tint.rgb, input.col.a);
@@ -188,7 +189,7 @@ namespace {
             float3 n = normalize(input.nrm);
             float diffuse = saturate(dot(n, LightDir.xyz));
             float lit = 0.0f;
-            if (diffuse > 0.0f) lit = Shadow(input.wpos, n, diffuse);
+            if (diffuse > 0.0f) lit = Shadow(input.wpos, n, diffuse, Fade.z);
             float3 ambient = lerp(AmbientGround.rgb, AmbientSky.rgb, n.y * 0.5f + 0.5f);
             float3 tex = ModelTexture.Sample(ModelSampler, input.col.xy).rgb;
             float redness = saturate((tex.r - max(tex.g, tex.b)) * 3.0f) * input.col.z;
@@ -1085,6 +1086,7 @@ void Renderer3D::add(const Mesh& mesh, CXMMATRIX world, const XMFLOAT4& tint, bo
         const float scale = (std::max)({ XMVectorGetX(XMVector3Length(world.r[0])), XMVectorGetX(XMVector3Length(world.r[1])), XMVectorGetX(XMVector3Length(world.r[2])) });
         draw.sphere = { XMVectorGetX(c), XMVectorGetY(c), XMVectorGetZ(c), mesh.radius * scale };
     }
+    if (castsShadow && m_scene) draw.cave = XMVectorGetY(world.r[3]) < m_scene->world.groundHeight(XMVectorGetX(world.r[3]), XMVectorGetZ(world.r[3])) - kCaveLayerDepth;
     m_draws.push_back(draw);
 }
 
@@ -1143,6 +1145,7 @@ static const auto kStart = std::chrono::steady_clock::now(); // origen del reloj
 void Renderer3D::collect(const Scene& scene) {
     CRASH_SCOPE();
     m_draws.clear();
+    m_scene = &scene;
 
     for (const Physics::World::Box& wall : scene.world.obstacles) {
         add(m_cube, wallWorld(wall), kWallTint);
@@ -1162,7 +1165,16 @@ void Renderer3D::collect(const Scene& scene) {
         if (size > 0.001f) {
             XMFLOAT3 at = target.drawCenter();
             if (target.eating()) at.y -= size * 0.18f * (0.5f + 0.5f * std::sin(target.eatPhase() * 6.2831853f * 4.0f)); // picotea: la cabeza sube y baja
+            if (target.alpha || target.boss) at.y = target.body.position.y + size * 0.5f; // más grande que los demás: se apoya en el suelo, no se hunde
             addCreature(at, size, target.yaw(), target.speciesId(), target.shiny());
+            if (target.alpha || target.boss) { // corona de estrellas: roja el alfa de una manada, dorada un legendario invocado
+                const XMFLOAT4 crown = target.boss ? XMFLOAT4{ 1.0f, 0.88f, 0.35f, 1.0f } : XMFLOAT4{ 1.0f, 0.18f, 0.12f, 1.0f };
+                for (int i = 0; i < 3; ++i) {
+                    const float a = m_clock * 1.6f + i * (XM_2PI / 3.0f), star = size * 0.14f;
+                    add(m_star, XMMatrixScaling(star, star, star) * XMMatrixRotationY(m_clock * 2.0f + i) *
+                        XMMatrixTranslation(at.x + std::cos(a) * size * 0.35f, at.y + size * 0.62f + 0.12f * std::sin(m_clock * 3.0f + i), at.z + std::sin(a) * size * 0.35f), crown, false);
+                }
+            }
         }
 
         if (const CaptureSequence* sequence = target.sequence()) addCapture(*sequence);
@@ -1216,6 +1228,8 @@ void Renderer3D::collect(const Scene& scene) {
     for (const Fruit& fruit : scene.fruits) addFruit(fruit);
     addFootprints(scene);
     addMachine();
+    addStatue(scene);
+    addLegendZones(scene);
     addPortal(scene.gate, { 0.35f, 0.80f, 1.0f });
     addPortal(scene.farmGate, { 0.45f, 1.0f, 0.55f });
     addFarm(scene);
@@ -1346,10 +1360,10 @@ void Renderer3D::addUnderground(const Scene& scene) {
         const float length = std::sqrt(dx * dx + dy * dy + dz * dz);
         if (length < 1.0e-3f) return;
         add(m_cube, XMMatrixScaling(thickness, thickness, length) * XMMatrixRotationRollPitchYaw(-std::asin(dy / length), std::atan2(dx, dz), 0.0f) *
-                    XMMatrixTranslation((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f, (a.z + b.z) * 0.5f), color, false);
+                    XMMatrixTranslation((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f, (a.z + b.z) * 0.5f), color, true);
     };
     const auto block = [&](const XMFLOAT3& size, float yaw, const XMFLOAT3& at, const XMFLOAT4& color) {
-        add(m_cube, XMMatrixScaling(size.x, size.y, size.z) * XMMatrixRotationY(yaw) * XMMatrixTranslation(at.x, at.y, at.z), color, false);
+        add(m_cube, XMMatrixScaling(size.x, size.y, size.z) * XMMatrixRotationY(yaw) * XMMatrixTranslation(at.x, at.y, at.z), color, true);
     };
 
     using Prop = Underground::Prop;
@@ -1365,7 +1379,7 @@ void Renderer3D::addUnderground(const Scene& scene) {
                 add(m_cone, XMMatrixScaling(prop.w, prop.h, prop.w) * XMMatrixRotationY(turn) * XMMatrixTranslation(a.x, a.y, a.z), rock, false);
                 break;
             case Prop::STALAGMITE:
-                add(m_cone, XMMatrixScaling(prop.w, prop.h, prop.w) * XMMatrixRotationY(turn) * XMMatrixRotationX(XM_PI) * XMMatrixTranslation(a.x, a.y, a.z), rock, false);
+                add(m_cone, XMMatrixScaling(prop.w, prop.h, prop.w) * XMMatrixRotationY(turn) * XMMatrixRotationX(XM_PI) * XMMatrixTranslation(a.x, a.y, a.z), rock, true);
                 break;
             case Prop::PILLAR: {
                 const float height = prop.b.y - a.y;
@@ -1555,7 +1569,7 @@ void Renderer3D::addNode(const ResourceNode& node) {
                 const RenderModel* ground = level >= 3 ? treeModel(node.typeId(), stage, 2) : model; // la malla de sombra se apoya donde la del nivel lejano
                 const size_t first = m_draws.size();
                 addModel(*model, XMMatrixTranslation(0.0f, -(ground ? ground : model)->boundsMin.y, 0.0f) * XMMatrixScaling(s, s, s) * at, { 1.0f, 1.0f, 1.0f, 0.0f }, ModelPose(), shadow);
-                for (size_t i = first; i < m_draws.size(); ++i) { m_draws[i].fade = { fade, invert ? 1.0f : 0.0f }; m_draws[i].visible = visible; }
+                for (size_t i = first; i < m_draws.size(); ++i) { m_draws[i].fade = { fade, invert ? 1.0f : 0.0f }; m_draws[i].visible = visible; m_draws[i].soft = visible ? 1.0f : 0.0f; }
                 return true;
             };
             if (treeModel(node.typeId(), stage, 0)) {
@@ -2087,6 +2101,47 @@ void Renderer3D::addArena(const Scene& scene) {
     add(m_sphere, XMMatrixScaling(R, 0.06f, R) * XMMatrixTranslation(c.x, c.y, c.z), { 0.58f, 0.62f, 0.68f, 0.0f }, false);
 }
 
+// Estatua de los legendarios: pedestal de piedra con una figura alada de piedra y una gema que brilla (más fuerte mientras hay un legendario invocado).
+void Renderer3D::addStatue(const Scene& scene) {
+    const XMFLOAT3 p = LegendFight::STATUE;
+    const float h = LegendFight::STATUE_HALF;
+    const float glow = scene.legend.active ? 0.9f : 0.35f + 0.15f * std::sin(m_clock * 2.0f);
+    const auto part = [&](const XMFLOAT3& size, const XMFLOAT3& at, const XMFLOAT3& color, float shine) {
+        add(m_cube, XMMatrixScaling(size.x, size.y, size.z) * XMMatrixTranslation(p.x + at.x, p.y + at.y, p.z + at.z), { color.x, color.y, color.z, shine }, true);
+    };
+    part({ h * 2.0f, 0.35f, h * 2.0f }, { 0.0f, 0.175f, 0.0f }, { 0.46f, 0.47f, 0.52f }, 0.0f);          // base
+    part({ h * 1.5f, 0.9f, h * 1.5f }, { 0.0f, 0.8f, 0.0f }, { 0.55f, 0.56f, 0.60f }, 0.0f);             // pedestal
+    part({ 0.7f, 1.1f, 0.5f }, { 0.0f, 1.8f, 0.0f }, { 0.62f, 0.63f, 0.68f }, 0.0f);                     // cuerpo
+    part({ 2.3f, 0.18f, 0.25f }, { 0.0f, 2.15f, -0.05f }, { 0.58f, 0.59f, 0.64f }, 0.0f);                // alas
+    part({ 0.5f, 0.5f, 0.5f }, { 0.0f, 2.65f, 0.0f }, { 0.64f, 0.65f, 0.70f }, 0.0f);                    // cabeza
+    add(m_star, XMMatrixScaling(0.45f, 0.45f, 0.45f) * XMMatrixRotationY(m_clock * 1.4f) * XMMatrixTranslation(p.x, p.y + 3.5f + 0.1f * std::sin(m_clock * 2.0f), p.z), { 1.0f, 0.88f, 0.4f, 1.0f }, false, DrawKind::GLOW);
+    add(m_sphere, XMMatrixScaling(0.22f, 0.22f, 0.22f) * XMMatrixTranslation(p.x, p.y + 1.85f, p.z + 0.27f), { 0.4f, 0.9f, 1.0f, glow }, false, DrawKind::GLOW); // gema del pecho
+}
+
+// Zonas de ataque del legendario: avisan en el suelo (contorno tenue y relleno que crece) hasta que golpean.
+void Renderer3D::addLegendZones(const Scene& scene) {
+    if (!scene.legend.active) return;
+    for (const LegendFight::Zone& zone : scene.legend.zones) {
+        const float k = zone.progress();
+        const float pulse = 0.75f + 0.25f * std::sin(m_clock * 18.0f * (0.4f + k));
+        const float gy = scene.world.surfaceHeight(zone.center.x, zone.center.y) + 0.07f;
+        if (zone.shape != LegendFight::Zone::Shape::BEAM) {
+            const XMFLOAT3 c = zone.shape == LegendFight::Zone::Shape::NOVA ? XMFLOAT3{ 1.0f, 0.55f, 0.12f } : XMFLOAT3{ 1.0f, 0.2f, 0.14f };
+            add(m_cylinder, XMMatrixScaling(zone.radius, 0.05f, zone.radius) * XMMatrixTranslation(zone.center.x, gy, zone.center.y), { c.x, c.y, c.z, 0.22f * pulse }, false, DrawKind::GLOW);
+            const float r = zone.radius * k;
+            add(m_cylinder, XMMatrixScaling(r, 0.06f, r) * XMMatrixTranslation(zone.center.x, gy + 0.02f, zone.center.y), { c.x, c.y, c.z, 0.55f * pulse }, false, DrawKind::GLOW);
+        } else {
+            const float yaw = std::atan2(zone.dir.x, zone.dir.y);
+            const auto strip = [&](float width, float length, float alpha) {
+                add(m_cube, XMMatrixScaling(width * 2.0f, 0.05f, length) * XMMatrixRotationY(yaw) *
+                    XMMatrixTranslation(zone.center.x + zone.dir.x * length * 0.5f, gy, zone.center.y + zone.dir.y * length * 0.5f), { 1.0f, 0.25f, 0.15f, alpha * pulse }, false, DrawKind::GLOW);
+            };
+            strip(zone.radius, zone.length, 0.2f);
+            strip(zone.radius * k, zone.length, 0.5f);
+        }
+    }
+}
+
 void Renderer3D::addMachine() {
     const XMMATRIX place = XMMatrixRotationY(ResearchMachine::YAW) *
                            XMMatrixTranslation(ResearchMachine::POSITION.x, ResearchMachine::POSITION.y, ResearchMachine::POSITION.z);
@@ -2374,9 +2429,9 @@ void Renderer3D::addCapture(const CaptureSequence& sequence) {
     }
 }
 
-void Renderer3D::setObject(ID3D11DeviceContext* context, CXMMATRIX world, CXMMATRIX worldViewProj, const XMFLOAT4& tint, float fade, bool fadeInvert) const {
+void Renderer3D::setObject(ID3D11DeviceContext* context, CXMMATRIX world, CXMMATRIX worldViewProj, const XMFLOAT4& tint, float fade, bool fadeInvert, float soft) const {
     ObjectConstants cb;
-    cb.fade = { fade, fadeInvert ? 1.0f : 0.0f, 0.0f, 0.0f };
+    cb.fade = { fade, fadeInvert ? 1.0f : 0.0f, soft, 0.0f };
     XMStoreFloat4x4(&cb.worldViewProj, XMMatrixTranspose(worldViewProj));
     XMStoreFloat4x4(&cb.world, XMMatrixTranspose(world));
     cb.tint = tint;
@@ -2401,10 +2456,7 @@ void Renderer3D::drawAll(ID3D11DeviceContext* context, CXMMATRIX viewProj, bool 
     for (const Draw& draw : m_draws) {
         if (draw.kind == DrawKind::GLOW) continue;
         if (shadowPass ? !draw.castsShadow : !draw.visible) continue;
-        if (shadowPass) { // cada capa tiene sus sombras: en una cueva solo proyectan los objetos de la cueva, y en la superficie no los que están bajo tierra
-            const float y = draw.world._42;
-            if (m_inCave ? (y > m_eye.y + kCaveCeiling || y < m_eye.y - kCaveDepth) : y < m_eye.y - kCaveFloorBelow) continue;
-        }
+        if (shadowPass && draw.cave != m_inCave) continue; // cada capa tiene sus propias sombras: en una cueva solo las de la cueva, y en la superficie nunca las de lo que hay bajo tierra
         if (draw.sphere.w >= 0.0f && !frustum.sees({ draw.sphere.x, draw.sphere.y, draw.sphere.z }, draw.sphere.w)) { ++m_cullCount; continue; }
         if (!shadowPass) {
             if (draw.kind != bound) {
@@ -2418,7 +2470,7 @@ void Renderer3D::drawAll(ID3D11DeviceContext* context, CXMMATRIX viewProj, bool 
             }
         }
         const XMMATRIX world = XMLoadFloat4x4(&draw.world);
-        setObject(context, world, world * viewProj, draw.tint, shadowPass ? 1.0f : draw.fade.x, !shadowPass && draw.fade.y > 0.5f);
+        setObject(context, world, world * viewProj, draw.tint, shadowPass ? 1.0f : draw.fade.x, !shadowPass && draw.fade.y > 0.5f, shadowPass ? 0.0f : draw.soft);
         if (draw.mesh != last) {
             ID3D11Buffer* vb = draw.mesh->vertices.Get();
             const UINT offset = 0;
@@ -2513,7 +2565,6 @@ void Renderer3D::drawWater(ID3D11DeviceContext* context, CXMMATRIX viewProj) con
 }
 
 void Renderer3D::updateFrame(ID3D11DeviceContext* context, const DayCycle::Lighting& light, CXMMATRIX view, CXMMATRIX lightViewProj, const Environment& env) {
-    m_inCave = env.darkness > (m_inCave ? 0.3f : 0.55f); // con histéresis: en la boca de la cueva las sombras no cambian de capa en cada fotograma
     XMMATRIX viewRotation = view;
     viewRotation.r[3] = g_XMIdentityR3; // el cielo no se mueve con la posición de la cámara
     const XMMATRIX inverse = XMMatrixInverse(nullptr, viewRotation * XMLoadFloat4x4(&m_proj));
@@ -2584,7 +2635,14 @@ void Renderer3D::render(ID3D11DeviceContext* context, const Scene& scene, int wi
     m_eye = env.eye;
     m_focus = env.focus;
 
-    const DayCycle::Lighting light = scene.dayCycle.lighting();
+    DayCycle::Lighting light = scene.dayCycle.lighting();
+    m_inCave = scene.player.body.underground; // la capa lo decide la escena (no la oscuridad): sin parpadeos ni sombras de la superficie
+    if (m_inCave) { // bajo tierra no hay sol ni luna: una luz fija desde arriba (las lámparas y cristales ponen el resto) y sus propias sombras
+        light.lightDir = { 0.30f, 0.93f, 0.20f };
+        light.lightColor = { 0.60f, 0.56f, 0.50f };
+        light.ambientSky = { 0.34f, 0.33f, 0.31f };
+        light.ambientGround = { 0.20f, 0.19f, 0.18f };
+    }
     {   // Bioluminiscencia: solo brilla donde hay muy poca luz (cuevas, de noche cerrada o en lo hondo del agua) y se enciende y apaga poco a poco
         const float night = (std::clamp)((0.30f - light.ambientSky.y) / 0.25f, 0.0f, 1.0f);
         const float deep = env.underwater ? (std::clamp)((scene.world.waterLevel(env.eye.x, env.eye.z, scene.player.body.feet()) - env.eye.y - 3.0f) / 8.0f, 0.0f, 1.0f) : 0.0f;

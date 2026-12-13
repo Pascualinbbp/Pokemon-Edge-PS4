@@ -61,6 +61,11 @@ Si el juego falla, `app/logs/app.log` lleva las funciones activas con la línea 
 ## Medallas y niveles
 Cada gimnasio derrotado da una medalla distinta y sube el nivel máximo de los pokémon (tope 100, repartido entre las 8 medallas). Los entrenadores usan niveles aleatorios entre (nivel máximo − 10) y (nivel máximo + 5), y cada pokémon de uno ±1 sobre ese general.
 
+## Combate contra alfas y legendarios
+
+- Un alfa agresivo inicia el combate con el compañero del jugador al acercarse y la manada ataca después de un breve retraso, con el 70 % del daño habitual.
+- El combate contra legendarios usa zonas de ataque en el mundo y un menú de movimientos propio; se describe en Jugabilidad.
+
 ---
 
 Anterior: [Jugabilidad](03-jugabilidad.md)  |  [Índice](../README.md)  |  Siguiente: [Pokémon: estadísticas, niveles y movimientos](05-pokemon.md)
