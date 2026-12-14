@@ -63,7 +63,7 @@ Cada gimnasio derrotado da una medalla distinta y sube el nivel máximo de los p
 
 ## Combate contra alfas y legendarios
 
-- Un alfa inicia el combate al acercarse el jugador. Nuestro pokémon se defiende hasta derrotarlo o hasta que el jugador se aleje; en modo captura y combate actúa como siempre.
+- Un alfa inicia el combate al acercarse el jugador. Nuestro pokémon se defiende hasta derrotarlo o hasta que el jugador se aleje, también en modo recolección (pasa a combate mientras dura); en modo captura y combate actúa como siempre.
 - La manada ataca solo después de que el alfa caiga, con el 70 % del daño habitual. Sin alfa nadie ataca.
 - El combate contra legendarios usa zonas de ataque en el mundo y un menú de movimientos propio; se describe en Jugabilidad.
 

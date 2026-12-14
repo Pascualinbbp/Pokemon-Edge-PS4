@@ -172,9 +172,9 @@ En la ficha, bajo los EVs, aparecen los botones de Vitamina, Chapa plata y Chapa
 - En el punto de inicio hay una estatua, con su indicador de interacción sobre ella. Se elige un legendario (Q/E o L1/R1) y se invoca.
 - El legendario queda fijo en una zona de combate y ataca con zonas visibles en el suelo: círculos sobre el compañero, ondas alrededor del legendario y haces hacia el compañero.
 - El compañero sigue al jugador, que se mueve para esquivar las zonas.
-- Los movimientos del compañero se eligen en un menú de cuatro. Q/E o la rueda cambian el elegido y el clic (R2 en mando) lo usa; las teclas 1 a 4 lo usan directamente. Solo se lanza un movimiento a la vez: tras usar uno hay una espera breve en la que no se puede lanzar otro.
+- Los movimientos del compañero se eligen en un menú de cuatro. El clic (R2 en mando) lanza el resaltado y el resaltado pasa solo al siguiente movimiento que esté listo, así que basta pulsar el botón de ataque. Q/E (L1/R1) cambian el elegido a mano. Hay una pausa mínima entre movimientos.
 - Los de estado levantan un escudo breve; los de daño tienen enfriamiento propio.
-- Al quedar con muy poca vida el legendario se rinde. Hasta entonces las pokéballs rebotan. Una vez rendido se captura con el flujo normal y no se une al equipo: se registra en la Pokédex y el laboratorio lo agradece con un aviso.
+- Mientras el legendario tenga vida las pokéballs rebotan. Al debilitarse se queda en el sitio, deja de atacar y se puede capturar, con un máximo de 10 pokéballs. Si escapa de todas, se marcha. Capturado, no se une al equipo: se registra en la Pokédex y el laboratorio lo agradece con un aviso.
 
 ---
 

@@ -10,7 +10,7 @@
 // Combate contra un legendario invocado en la estatua del inicio: mezcla de combate integrado y combate en el mundo.
 // El legendario está anclado en su zona de combate (un círculo alrededor del punto donde aparece) y no se mueve de ella. Ataca con ZONAS en el suelo que avisan un momento
 // antes de golpear (círculo sobre donde está nuestro pokémon, onda alrededor de él o rayo hacia nosotros); el jugador se mueve y su pokémon lo sigue para esquivarlas. Los
-// ataques de nuestro pokémon se eligen en un menú (cada movimiento tiene su tiempo de recarga). Cuando le queda muy poca vida el legendario se rinde y puede capturarse.
+// ataques de nuestro pokémon se eligen en un menú (cada movimiento tiene su tiempo de recarga). Cuando se debilita (se queda sin vida) deja de atacar y puede capturarse con un máximo de CAPTURE_ATTEMPTS pokéballs; si escapa de todas, se marcha.
 // Lógica pura (sin dibujo ni interfaz): la escena la actualiza, el renderizador dibuja las zonas y la interfaz muestra el menú.
 class LegendFight {
     public:
@@ -20,7 +20,8 @@ class LegendFight {
     static constexpr float ARENA_DISTANCE = 9.0f;    // el legendario aparece a esta distancia de la estatua, hacia el lado contrario al jugador
     static constexpr float ARENA_RADIUS = 20.0f;     // su zona de combate
     static constexpr float END_DISTANCE = 75.0f;     // más lejos que esto del centro de la zona, el combate se da por abandonado
-    static constexpr float SURRENDER_HP = 0.05f;     // con esta vida (o menos) se rinde: ya no ataca y se puede capturar
+    static constexpr float SURRENDER_HP = 0.005f;    // vida que le queda al debilitarse (la barra aparece vacía): ya no ataca y se puede capturar
+    static constexpr int CAPTURE_ATTEMPTS = 10;      // pokéballs que se pueden gastar con el legendario debilitado
     static constexpr float FIRST_ATTACK = 3.0f;      // segundos hasta el primer ataque
     static constexpr float SHIELD_SECONDS = 2.5f;    // lo que dura la protección de un movimiento de estado
 
@@ -52,9 +53,10 @@ class LegendFight {
     std::vector<Zone> zones;
     std::array<float, 4> cooldown = { 0.0f, 0.0f, 0.0f, 0.0f }; // segundos que faltan para poder repetir cada movimiento del acompañante
     float busy = 0.0f;                    // mientras dura, el compañero no puede lanzar otro movimiento: solo uno a la vez
-    static constexpr float MOVE_LOCK = 1.4f;
+    static constexpr float MOVE_LOCK = 0.7f;
     float shield = 0.0f;                  // protección activa (movimiento de estado): las zonas no le hacen daño
-    bool surrendered = false;             // el legendario se ha rendido
+    bool surrendered = false;             // el legendario está debilitado: ya se puede capturar
+    int attempts = CAPTURE_ATTEMPTS;      // pokéballs que quedan para capturarlo
     int selected = 0;                     // legendario que se invocará (posición en la lista de la escena)
     int selectedMove = 0;                 // movimiento resaltado en el menú
 
@@ -68,6 +70,7 @@ class LegendFight {
         busy = 0.0f;
         shield = 0.0f;
         surrendered = false;
+        attempts = CAPTURE_ATTEMPTS;
         m_clock = FIRST_ATTACK;
     }
     void end() { active = false; zones.clear(); surrendered = false; bossSpecies = -1; }

@@ -42,6 +42,46 @@ jobs:
           cp app/data/version.json version.json
           echo "[LOG] Configuración de release y versión guardadas."
 
+      - name: 🧰 Preparar herramientas de empaquetado (create-fself, create-gp4, PkgTool.Core)
+        # La imagen del SDK no siempre trae estos binarios en bin/linux, así que se usan los de la imagen solo si funcionan y, si no, se obtienen aquí.
+        run: |
+          TC="$OO_PS4_TOOLCHAIN"; T="$PWD/.oo-tools"; mkdir -p "$T"
+          echo "Contenido de $TC/bin/linux:"; ls -la "$TC/bin/linux" 2>&1 | head -30 || true
+          works() { [ -f "$1" ] || return 1; chmod +x "$1" 2>/dev/null; "$1" >/dev/null 2>&1 </dev/null; rc=$?; [ $rc -ne 126 ] && [ $rc -ne 127 ]; }
+          apt-get update -qq && apt-get install -y -qq git curl unzip ca-certificates >/dev/null
+          NEED_GO=0
+          for tool in create-fself create-gp4; do
+            if works "$TC/bin/linux/$tool"; then cp "$TC/bin/linux/$tool" "$T/$tool"; echo "$tool: el de la imagen"; else NEED_GO=1; fi
+          done
+          if [ "$NEED_GO" = 1 ]; then
+            curl -fsSL https://go.dev/dl/go1.22.5.linux-amd64.tar.gz | tar xz -C /usr/local
+            export PATH=/usr/local/go/bin:$PATH
+            if [ ! -f "$T/create-fself" ]; then
+              git clone --depth 1 https://github.com/OpenOrbis/create-fself "$T/src-fself"
+              (cd "$T/src-fself/cmd/create-fself" && go build -modfile=go-linux.mod -o "$T/create-fself" .) || exit 1
+              echo "create-fself: compilado desde el código fuente"
+            fi
+            if [ ! -f "$T/create-gp4" ]; then
+              git clone --depth 1 https://github.com/OpenOrbis/create-gp4 "$T/src-gp4"
+              (cd "$T/src-gp4/cmd/create-gp4" && go build -o "$T/create-gp4" .) || exit 1
+              echo "create-gp4: compilado desde el código fuente"
+            fi
+          fi
+          if works "$TC/bin/linux/PkgTool.Core"; then
+            mkdir -p "$T/pkgtool"; cp -r "$TC/bin/linux/." "$T/pkgtool/"
+            echo "PkgTool.Core: el de la imagen"
+          else
+            mkdir -p "$T/pkgtool"
+            URL=$(curl -fsSL https://api.github.com/repos/maxton/LibOrbisPkg/releases/latest | grep -o '"browser_download_url": *"[^"]*PkgTool.Core-linux-x64[^"]*"' | head -1 | sed 's/.*"\(https[^"]*\)"/\1/')
+            [ -n "$URL" ] || URL=https://github.com/maxton/LibOrbisPkg/releases/download/v0.2.231/PkgTool.Core-linux-x64-0.2.231.zip
+            echo "PkgTool.Core: $URL"
+            curl -fsSL "$URL" -o "$T/pkgtool.zip" && unzip -q -o "$T/pkgtool.zip" -d "$T/pkgtool" || exit 1
+            chmod +x -R "$T/pkgtool"
+          fi
+          chmod +x "$T"/create-fself "$T"/create-gp4
+          echo "OO_TOOLS=$T" >> "$GITHUB_ENV"
+          ls -la "$T" "$T/pkgtool" | head -40
+
       - name: 🔨 Compilar el juego (OpenOrbis, software render)
         run: |
           TC="$OO_PS4_TOOLCHAIN"
@@ -54,11 +94,11 @@ jobs:
             -lc -lkernel -lc++ -lSceVideoOut -lScePad -lSceUserService -lSceAudioOut -lSceNet -lSceHttp -lSceSsl -lSceSysmodule \
             "$TC/lib/crt1.o" build/obj/*.o thirdparty.a -o build/PokemonEdge.elf || exit 1
           mkdir -p pkg
-          "$TC/bin/linux/create-fself" -in=build/PokemonEdge.elf -out=build/PokemonEdge.oelf --eboot pkg/eboot.bin --paid 0x3800000000000011
+          "$OO_TOOLS/create-fself" -in=build/PokemonEdge.elf -out=build/PokemonEdge.oelf --eboot pkg/eboot.bin --paid 0x3800000000000011
 
       - name: 📦 Empaquetar PokemonEdge.pkg (assets/, base de datos y version.json van como ficheros dentro del .pkg)
         run: |
-          TC="$OO_PS4_TOOLCHAIN"; P="$TC/bin/linux/PkgTool.Core"
+          TC="$OO_PS4_TOOLCHAIN"; P="$OO_TOOLS/pkgtool/PkgTool.Core"
           TITLE_ID=PKEDG0001; CONTENT_ID=IV0000-PKEDG0001_00-POKEMONEDGE00000
           APP_VER=$(awk -F. '{printf "%02d.%02d", $1, $2}' version.txt)
           cd pkg
@@ -81,7 +121,7 @@ jobs:
           "$P" sfo_setentry $S TITLE_ID --type Utf8 --maxsize 12 --value "$TITLE_ID"
           "$P" sfo_setentry $S VERSION --type Utf8 --maxsize 8 --value "$APP_VER"
           FILES=$(find . -type f ! -name '*.gp4' ! -name '*.pkg' | sed 's#^\./##' | sort | tr '\n' ' ')
-          "$TC/bin/linux/create-gp4" -out pkg.gp4 --content-id="$CONTENT_ID" --files "$FILES"
+          "$OO_TOOLS/create-gp4" -out pkg.gp4 --content-id="$CONTENT_ID" --files "$FILES"
           "$P" pkg_build pkg.gp4 .
           cp ./*.pkg ../PokemonEdge.pkg
 

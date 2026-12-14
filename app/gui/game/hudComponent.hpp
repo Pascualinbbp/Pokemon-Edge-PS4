@@ -312,7 +312,7 @@ namespace HudComponent {
             dl->AddRectFilled(ImVec2(top.x, top.y + 26.0f), ImVec2(top.x + w, top.y + 42.0f), IM_COL32(40, 20, 24, 255), 5.0f);
             const float hp = (std::clamp)(l.bossHp, 0.0f, 1.0f);
             if (hp > 0.0f) dl->AddRectFilled(ImVec2(top.x, top.y + 26.0f), ImVec2(top.x + w * hp, top.y + 42.0f), hp > 0.5f ? IM_COL32(90, 210, 110, 255) : hp > 0.2f ? IM_COL32(240, 190, 60, 255) : IM_COL32(235, 70, 60, 255), 5.0f);
-            if (l.surrendered) centered(dl, ImVec2(screen.x * 0.5f, top.y + 74.0f), "SE HA RENDIDO: ¡CAPTÚRALO CON UNA POKÉBALL!", 0.95f, IM_COL32(120, 255, 170, 255));
+            if (l.surrendered) { std::snprintf(text, sizeof(text), "DEBILITADO: ¡CAPTÚRALO!   Pokéballs: %d", l.attempts); centered(dl, ImVec2(screen.x * 0.5f, top.y + 74.0f), text, 0.95f, IM_COL32(120, 255, 170, 255)); }
             if (l.shield > 0.0f) centered(dl, ImVec2(screen.x * 0.5f, top.y + 74.0f), "PROTEGIDO", 0.9f, IM_COL32(150, 220, 255, 255));
             if (l.surrendered || l.moves.empty()) return;
             // Menú de movimientos, abajo en el centro.
@@ -322,19 +322,15 @@ namespace HudComponent {
             for (int i = 0; i < count; ++i) {
                 const GameStatus::LegendHud::Move& m = l.moves[static_cast<size_t>(i)];
                 const ImVec2 a(startX + i * (cardW + gap), y), b(a.x + cardW, a.y + cardH);
-                const bool chosen = i == l.selected, ready = m.cooldown <= 0.0f && l.busy <= 0.0f;
+                const bool chosen = i == l.selected, ready = m.cooldown <= 0.0f;
                 dl->AddRectFilled(a, b, IM_COL32(16, 18, 30, ready ? 225 : 170), 8.0f);
                 dl->AddRectFilled(a, ImVec2(a.x + 7.0f, b.y), m.typeId >= 0 ? GuiCards::typeColor(m.typeId) : IM_COL32(150, 150, 160, 255), 8.0f, ImDrawFlags_RoundCornersLeft);
                 dl->AddRect(a, b, chosen ? IM_COL32(255, 235, 120, 255) : IM_COL32(90, 95, 120, 200), 8.0f, 0, chosen ? 3.0f : 1.5f);
-                if (!ready) {
-                    const float k = (std::clamp)(m.cooldown / (std::max)(m.total, 0.1f), 0.0f, 1.0f);
-                    dl->AddRectFilled(ImVec2(a.x + 7.0f, a.y + cardH - 6.0f), ImVec2(a.x + 7.0f + (cardW - 7.0f) * (1.0f - k), b.y), IM_COL32(120, 200, 255, 210), 0.0f);
-                }
-                std::snprintf(text, sizeof(text), "%d  %s", i + 1, m.name.c_str());
+                std::snprintf(text, sizeof(text), "%s", m.name.c_str());
                 dl->AddText(ImVec2(a.x + 16.0f, a.y + 10.0f), ready ? IM_COL32(255, 255, 255, 255) : IM_COL32(150, 155, 170, 255), text);
-                dl->AddText(ImVec2(a.x + 16.0f, a.y + 34.0f), IM_COL32(170, 175, 195, 230), m.damaging ? (ready ? "Ataque" : "Espera") : (ready ? "Protección" : "Espera"));
+                dl->AddText(ImVec2(a.x + 16.0f, a.y + 34.0f), IM_COL32(170, 175, 195, 230), m.damaging ? (ready ? "Ataque" : "Recargando") : (ready ? "Protección" : "Recargando"));
             }
-            centered(dl, ImVec2(screen.x * 0.5f, y + cardH + 22.0f), pad ? "L1 / R1: elegir   R2: usar el elegido" : "Q / E o rueda: elegir   Clic: usar el elegido   1-4: usar directo", 0.75f, IM_COL32(200, 205, 220, 230));
+            centered(dl, ImVec2(screen.x * 0.5f, y + cardH + 22.0f), pad ? "L1 / R1: elegir   R2: lanzar" : "Q / E: elegir   Clic: lanzar", 0.75f, IM_COL32(200, 205, 220, 230));
         }
 
         inline void drawHints(ImDrawList* dl, const GameStatus& status, InputDevice device) {

@@ -112,12 +112,12 @@ struct GameStatus {
         bool picking = false;           // junto a la estatua sin legendario invocado
         std::string choice;             // el legendario que se invocará
         bool active = false;            // combate en curso
-        bool surrendered = false;       // se ha rendido: ya se puede capturar
+        bool surrendered = false;       // debilitado: ya se puede capturar
+        int attempts = 0;               // pokéballs que quedan para capturarlo
         std::string bossName;
         int bossLevel = 0;
         float bossHp = 1.0f;
         float shield = 0.0f;            // segundos de protección que quedan
-        float busy = 0.0f;              // segundos hasta poder lanzar otro movimiento (solo se lanza uno a la vez)
         int selected = 0;               // movimiento resaltado
         struct Move { std::string name; int typeId = -1; float cooldown = 0.0f; float total = 1.0f; bool damaging = true; };
         std::vector<Move> moves;

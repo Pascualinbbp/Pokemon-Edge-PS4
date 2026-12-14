@@ -40,8 +40,9 @@ El comportamiento del árbol (colisión, tala, crecimiento) no depende del nivel
 - **Mapa de sombras:** 3072x3072, proyección ortográfica fija desde la luz activa (sol o luna), filtrado 3x3 con comparación por hardware.
 - **Mallas de sombra:** los árboles de etapa 2 y 3 proyectan sombra con una malla propia simplificada (`<id>_<etapa>_shadow.glb`, unos 1100 triángulos de media, derivada del nivel `_lod`). Si falta el archivo se usa `_lod`. La malla es fija, sin cambios por distancia, para que la sombra no parpadee al acercarse o alejarse.
 - **Coste:** el pase de sombras en un bosque pasó de 300.000-1.300.000 triángulos por fotograma a unos 80.000-150.000.
-- **Cuevas:** el estado bajo tierra lo da la escena (`player.body.underground`). Bajo tierra solo proyectan sombra los objetos situados por debajo de la superficie, y en superficie solo los de la superficie. Cada objeto guarda un indicador `cave` que se calcula una vez por fotograma comparando su altura con el suelo del mundo.
-- **Luz de cueva:** bajo tierra se sustituye la luz del sol por una luz cálida fija y un ambiente propio, para que las sombras sean las de la cueva y no cambien con la hora.
+- **Regla única de luz:** hay un solo mapa de sombras y todo lo que existe en el mundo lo alimenta, relieve y galerías incluidos. El suelo tapa la luz como cualquier otro objeto, de modo que las sombras de la superficie no atraviesan el terreno y nada necesita un caso especial.
+- **Luz dominante:** la luz que proyecta sombras es la dominante donde está el jugador. En superficie es el sol o la luna. Bajo tierra (`player.body.underground`) el suelo tapa el sol y la dominante es la lámpara o cristal más cercano. El paso de una a otra es gradual (`m_keyBlend`) y la posición de la lámpara se suaviza para que no haya saltos al cambiar de lámpara.
+- **Plano cercano:** con la lámpara como luz, el plano cercano del mapa se coloca a su altura, así que el techo que queda sobre ella no la tapa.
 - **Estabilidad:** se eliminó la histéresis por oscuridad que alternaba el filtro. Los árboles aplican un sesgo de profundidad extra (`soft`) para evitar el moteado por la malla simplificada.
 
 ## Precarga

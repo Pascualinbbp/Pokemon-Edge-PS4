@@ -90,6 +90,13 @@ class PokemonSpeciesDao {
             s.minLevel = d == 0 ? 1 : stageCap(d - 1, l) + 1;
         }
         for (PokemonSpecies& s : species) for (Evolution& e : s.evolutions) if (e.method == Evolution::Method::LEVEL) e.level = s.statCap;
+        // Las formas que solo se consiguen con un objeto no aparecen salvajes; las de evento (cascada, derrota) sí.
+        std::vector<char> byItem(n, 0), byOther(n, 0);
+        for (const PokemonSpecies& s : species) for (const Evolution& e : s.evolutions) {
+            if (e.toId < 0 || e.toId > maxId || indexOf[static_cast<size_t>(e.toId)] < 0) continue;
+            (e.method == Evolution::Method::STONE ? byItem : byOther)[static_cast<size_t>(indexOf[static_cast<size_t>(e.toId)])] = 1;
+        }
+        for (size_t i = 0; i < n; ++i) species[i].itemForm = byItem[i] && !byOther[i];
     }
 
     static void loadEvolutions(std::vector<PokemonSpecies>& species) {

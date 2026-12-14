@@ -68,6 +68,7 @@ struct PokemonSpecies {
     std::vector<int> types; // uno o dos id de la tabla type
     BaseStats stats;
     std::vector<BaseStats> variants; // especies con varias distribuciones de estadísticas (Tyrogue): cada ejemplar nace con una al azar; vacío = una sola
+    bool itemForm = false;    // solo se obtiene evolucionando con un objeto (piedra): nunca aparece salvaje
     int statCap = 0;          // nivel hasta el que suben sus estadísticas (el de evolución genérico de su etapa); por encima ya no suben. 0 = sin tope
     std::vector<std::pair<int, int>> learnset; // (id de movimiento, nivel) que aprende al subir de nivel; vacío = aprendizaje antiguo al azar
     SpawnProfile spawn;       // en qué hábitats y con qué condiciones aparece salvaje

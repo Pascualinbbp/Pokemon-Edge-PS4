@@ -13,7 +13,8 @@
 // de datos), colocadas sin tocarse (la disposición se calcula sola según cuántas haya). Entrenadores distintos van llegando, cogen una al azar, se marchan y desaparecen,
 // hasta que el jugador habla con el Profesor Oak: entonces dejan de venir y Oak deja elegir entre las que quedan. Si ya no queda ninguna, el jugador llega tarde: Oak
 // cuenta que dejó dos pokéballs de emergencia (tabla starter_fallback: Pichu y Eevee) en un compartimento secreto, que se abre en el centro de la máquina.
-// La máquina muestra solo SHOWN starterballs representativas (habrá muchos iniciales y no cabrían); el resto sigue en 'balls' y se ofrece al hablar con Oak.
+// La máquina muestra TODAS las starterballs que quedan, cada una en su hueco fijo (los huecos se reparten en anillos y la plataforma crece con el número de iniciales). Cuando un entrenador se
+// lleva una, su hueco queda vacío; la lista que ofrece Oak es exactamente la de las pokéballs que se ven.
 // Los entrenadores (varios a la vez si hace falta) existen en el mundo como cualquier pokémon salvaje: se cargan al entrar en el rango del jugador (LOAD_RANGE) y se descargan al salir de él
 // (UNLOAD_RANGE). Entran por el borde del rango, CAMINAN hasta la máquina, cogen una y se marchan caminando, girando y rodeando el terreno, intentando salir del rango del jugador. El contador de
 // llegadas es independiente de lo que se vea: si la máquina queda fuera del rango, la starterball se la lleva alguien sin que se cargue nadie.
@@ -23,7 +24,6 @@ class StarterMachine {
     static constexpr float WALK_SPEED = 5.0f;       // la misma velocidad que el jugador al andar (Player::WALK_SPEED; la escena lo comprueba)
     static constexpr float EMERGE_SECONDS = 2.6f;   // lo que tarda en abrirse el compartimento y subir las pokéballs de reserva
     static constexpr float BALL_RADIUS = 0.15f;     // radio nativo de la starterball (Pokeball::RADIUS): se dibuja a escala 1
-    static constexpr int SHOWN = 3;                 // starterballs representativas que se ven en la máquina
     static constexpr float LOAD_RANGE = 85.0f;      // un entrenador entra en el mundo al cruzar este radio alrededor del jugador (el mismo que los pokémon salvajes)
     static constexpr float UNLOAD_RANGE = 95.0f;    // y desaparece al salir de este (el margen evita parpadeos)
     static constexpr float TAKE_SECONDS = 1.3f;     // lo que tarda en coger la starterball
@@ -65,8 +65,7 @@ class StarterMachine {
         balls.clear();
         taken.clear();
         for (const PokemonSpecies& species : data.species) if (species.starter) balls.push_back(species.id);
-        m_shown = { -1, -1, -1 };
-        refreshShown();
+        m_shown = balls; // un hueco fijo por inicial
         m_first = data.setting("starter.npc_first_pick_seconds", 14.0f);
         m_interval = data.setting("starter.npc_pick_interval_seconds", 9.0f);
         m_clock = m_first;
@@ -80,13 +79,8 @@ class StarterMachine {
         float reserveReach = 0.0f;
         for (const DirectX::XMFLOAT2& r : m_reserve) reserveReach = (std::max)(reserveReach, (std::max)(std::abs(r.x), std::abs(r.y)));
         m_hatchHalf = { reserveReach + BALL_RADIUS + 0.06f, (m_fallback.size() > 2 ? reserveReach : 0.0f) + BALL_RADIUS + 0.05f };
-        const float clearZ = m_hatchHalf.y + BALL_RADIUS + 0.05f;              // las dos de atrás quedan a z = -radio/2
-        const float ring = (std::max)(PITCH / (2.0f * std::sin(3.14159265f / 3.0f)), 2.0f * clearZ);
-        m_slots.clear();
-        for (int i = 0; i < SHOWN; ++i) {
-            const float angle = 1.57079633f + 2.0943951f * static_cast<float>(i);
-            m_slots.push_back({ std::cos(angle) * ring, std::sin(angle) * ring });
-        }
+        const float inner = std::sqrt(m_hatchHalf.x * m_hatchHalf.x + m_hatchHalf.y * m_hatchHalf.y) + BALL_RADIUS + 0.12f; // fuera del recorrido de las tapas
+        m_slots = ringSlots(static_cast<int>(m_shown.size()), inner);
         float reach = std::sqrt(m_hatchHalf.x * m_hatchHalf.x + m_hatchHalf.y * m_hatchHalf.y);
         for (const DirectX::XMFLOAT2& r : m_slots) reach = (std::max)(reach, std::sqrt(r.x * r.x + r.y * r.y) + BALL_RADIUS);
         m_domeRadius = reach + 0.20f;
@@ -182,7 +176,7 @@ class StarterMachine {
 
     private:
     std::vector<int> m_fallback;
-    std::array<int, SHOWN> m_shown = { -1, -1, -1 };
+    std::vector<int> m_shown;            // especie de cada hueco (-1: vacío)
     const Physics::World* m_world = nullptr;
     float m_viewX = 0.0f, m_viewZ = 0.0f;
     bool m_hasView = false;
@@ -219,13 +213,9 @@ class StarterMachine {
         return slots;
     }
 
-    // Rellena los huecos vacíos de la máquina con las que quedan en 'balls' (y vacía los de las que ya no están).
+    // Vacía los huecos de las pokéballs que ya no están en 'balls'.
     void refreshShown() {
         for (int& id : m_shown) if (id >= 0 && std::find(balls.begin(), balls.end(), id) == balls.end()) id = -1;
-        for (int& id : m_shown) {
-            if (id >= 0) continue;
-            for (const int candidate : balls) if (std::find(m_shown.begin(), m_shown.end(), candidate) == m_shown.end()) { id = candidate; break; }
-        }
     }
 
     float groundAt(float x, float z) const { return m_world ? m_world->groundHeight(x, z) : POSITION.y; }
@@ -270,7 +260,7 @@ class StarterMachine {
         }
     }
 
-    // Un entrenador coge UNA starterball, siempre una de las que se ven en la máquina (así lo que desaparece de la plataforma es exactamente lo que se lleva) y se rellena el hueco.
+    // Un entrenador coge UNA starterball, siempre una de las que se ven en la máquina (así lo que desaparece de la plataforma es exactamente lo que se lleva) y su hueco queda vacío.
     void takeOne(int) {
         if (balls.empty()) return;
         std::vector<int> visible;

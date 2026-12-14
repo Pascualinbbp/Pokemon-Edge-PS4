@@ -84,7 +84,6 @@ class Renderer3D {
         DirectX::XMFLOAT2 fade = { 1.0f, 0.0f };  // fundido de nivel de detalle (ver ObjectConstants::fade)
         bool visible = true;                      // false: solo proyecta sombra (no se dibuja en pantalla)
         float soft = 0.0f;                        // 1: el objeto proyecta su sombra con una malla simplificada (árboles): al recibirla se tolera ese desajuste para que no se moteen sus hojas
-        bool cave = false;                        // el objeto está en la capa de cuevas (bajo el terreno): solo proyecta sombra en las cuevas
     };
 
     // Los seis planos de un volumen de visión (cámara o luz), con la normal hacia dentro.
@@ -130,7 +129,7 @@ class Renderer3D {
     static Mesh createSphere(ID3D11Device* device, bool dome = false); // pokéball o, con dome, la semiesfera superior blanca
     static Mesh createStar(ID3D11Device* device);
     static Mesh createBeam(ID3D11Device* device); // cono abierto a lo largo de +Z: estrecho en z = 0 (la bola) y ancho en z = 1 (el pokémon)
-    static DirectX::XMMATRIX lightViewProj(const DirectX::XMFLOAT3& lightDir, const DirectX::XMFLOAT3& focus);
+    static DirectX::XMMATRIX lightViewProj(const DirectX::XMFLOAT3& lightDir, const DirectX::XMFLOAT3& focus, const DirectX::XMFLOAT3* lightPos = nullptr);
 
     void collect(const Scene& scene);
     void add(const Mesh& mesh, DirectX::CXMMATRIX world, const DirectX::XMFLOAT4& tint, bool castsShadow = true,
@@ -179,6 +178,7 @@ class Renderer3D {
     void drawChunks(ID3D11DeviceContext* context, const std::vector<Chunk>& chunks, DirectX::CXMMATRIX viewProj, float range) const;
     void drawWater(ID3D11DeviceContext* context, DirectX::CXMMATRIX viewProj) const;
     void renderShadowMap(ID3D11DeviceContext* context, DirectX::CXMMATRIX lightViewProj) const;
+    void drawShadowTerrain(ID3D11DeviceContext* context, DirectX::CXMMATRIX lightViewProj) const;
     void updateFrame(ID3D11DeviceContext* context, const DayCycle::Lighting& light, DirectX::CXMMATRIX view,
         DirectX::CXMMATRIX lightViewProj, const Environment& env);
 
@@ -224,6 +224,8 @@ class Renderer3D {
     DirectX::XMFLOAT3 m_focus = {}; // posición del jugador en el último frame (el detalle de los árboles cuenta la distancia a la cámara y al jugador: los de al lado nunca se ven lejanos)
     DirectX::XMFLOAT3 m_eye = {}; // posición de la cámara en el último frame (recorte del terreno)
     float m_glow = 0.0f;   // cuánto brilla el jugador (Bioluminiscencia), 0..1
+    float m_keyBlend = 0.0f;      // 0 = alumbra el sol (o la luna), 1 = la lámpara más cercana (bajo tierra): la luz que proyecta sombras cambia poco a poco
+    DirectX::XMFLOAT3 m_keyPos = {};            // posición suavizada de esa lámpara
     float m_darkness = 0.0f;      // oscuridad actual (suave al entrar y salir de cuevas)
 
     Mesh m_island; // malla plana de la isla de la granja

@@ -462,7 +462,7 @@ struct Scene {
         s.legend.bossLevel = boss ? boss->level() : 0;
         s.legend.bossHp = boss ? boss->hpFraction() : 0.0f;
         s.legend.shield = legend.shield;
-        s.legend.busy = legend.busy;
+        s.legend.attempts = legend.attempts;
         s.legend.selected = legend.selectedMove;
         if (const OwnedPokemon* lead = storage.active()) {
             for (size_t i = 0; i < lead->moves.size() && i < 4; ++i) {
@@ -1534,6 +1534,11 @@ struct Scene {
     void handleCaptureEvent(const CaptureTarget& target, CaptureTarget::Event event) {
         if (event == CaptureTarget::Event::NONE) return;
         if (event == CaptureTarget::Event::ESCAPED) {
+            if (target.boss && legend.active) { // un legendario que se libera: si ya no quedan intentos, se marcha para siempre
+                if (legend.attempts <= 0) { const PokemonSpecies* gone = m_data->speciesById(target.speciesId()); endLegend((gone ? gone->name : std::string("El legendario")) + " se ha escapado y se marcha"); }
+                else showNotice(Notice::INFO, "Se ha liberado. Te quedan " + std::to_string(legend.attempts) + " pokéballs");
+                return;
+            }
             showNotice(Notice::ESCAPED);
             return;
         }
@@ -1818,7 +1823,9 @@ struct Scene {
         float best = 1.0e9f;
         const auto distance2 = [&](const DirectX::XMFLOAT3& at) { return Geometry::distance2XZ(at, companion.body.position); };
         const auto inRange = [&](const DirectX::XMFLOAT3& at) { return nearPlayer(at, Companion::SEARCH_RANGE); };
-        const CompanionRules::Mode mode = m_duelTrainer >= 0 ? CompanionRules::Mode::BATTLE : storage.mode; // en un duelo siempre pelea
+        // En un duelo siempre pelea; si un alfa nos ataca también se defiende aunque esté en recolección (en captura sigue capturando).
+        const bool alphaFight = storage.mode == CompanionRules::Mode::COLLECT && m_engaged && m_engaged->alpha && m_engaged->hostile && engagedValid(CompanionRules::Mode::BATTLE);
+        const CompanionRules::Mode mode = (m_duelTrainer >= 0 || alphaFight) ? CompanionRules::Mode::BATTLE : storage.mode;
         tickCollectWindow(dt);
         // Lo que ya empezó (un árbol a medio talar, una roca a medio picar) lo termina aunque se cierre la ventana de recolección, pero no encadena el siguiente.
         if (m_taskNode >= 0) {
@@ -2943,6 +2950,7 @@ struct Scene {
                         bounceOff(ball, *target);
                         break;
                     }
+                    if (target->boss && legend.attempts > 0) --legend.attempts; // cada bola que toca al legendario debilitado cuenta como un intento
                     target->beginCapture(ball, CaptureRules::roll(chancePercent(*target, ball.multiplierFor(target->shiny()))), camera.yaw(), world);
                     ball.spent = true;
                     ball.age = Pokeball::LIFETIME; // la bola pasa a ser la de la animación de captura
@@ -3424,7 +3432,7 @@ struct Scene {
     bool legendMove(int slot) {
         CaptureTarget* boss = legend.active ? wild.foe() : nullptr;
         OwnedPokemon* mine = storage.activeMut();
-        if (!boss || !mine || storage.fainted(*mine) || slot < 0 || slot >= 4 || legend.cooldown[static_cast<size_t>(slot)] > 0.0f || legend.busy > 0.0f || legend.surrendered) return false; // un solo movimiento a la vez
+        if (!boss || !mine || storage.fainted(*mine) || slot < 0 || slot >= 4 || legend.cooldown[static_cast<size_t>(slot)] > 0.0f || legend.busy > 0.0f || legend.surrendered) return false; // un solo movimiento a la vez (con una pausa mínima entre ellos)
         const Move* move = m_data->move(mine->moves[static_cast<size_t>(slot)]);
         const PokemonSpecies* me = m_data->speciesById(mine->speciesId);
         const PokemonSpecies* foe = m_data->speciesById(boss->speciesId());
@@ -3434,6 +3442,7 @@ struct Scene {
             legend.shield = LegendFight::SHIELD_SECONDS;
             legend.cooldown[static_cast<size_t>(slot)] = 7.0f;
             showNotice(Notice::INFO, me->name + " usa " + move->name + ": se protege");
+            advanceLegendMove(slot);
             return true;
         }
         const float effectiveness = m_data->typeChart.multiplier(move->typeId, foe->types);
@@ -3446,7 +3455,16 @@ struct Scene {
         fraction = (std::max)(0.0f, (std::min)(fraction, boss->hpFraction() - LegendFight::SURRENDER_HP)); // nunca lo derrota: se rinde y se captura
         if (fraction > 0.0f) boss->damage(fraction);
         boss->addAttacker(storage.activeIndex());
+        advanceLegendMove(slot);
         return true;
+    }
+    // Tras lanzar un movimiento el resaltado pasa al siguiente que esté listo: pulsando solo el botón de ataque se van usando todos.
+    void advanceLegendMove(int used) {
+        for (int step = 1; step <= 4; ++step) {
+            const int next = (used + step) % 4;
+            if (legend.cooldown[static_cast<size_t>(next)] <= 0.0f) { legend.selectedMove = next; return; }
+        }
+        legend.selectedMove = (used + 1) % 4;
     }
     public:
 
@@ -3462,7 +3480,7 @@ struct Scene {
         const PokemonSpecies* species = m_data->speciesById(boss->speciesId());
         if (!legend.surrendered && boss->hpFraction() <= LegendFight::SURRENDER_HP + 0.001f) {
             legend.surrendered = true;
-            showNotice(Notice::INFO, std::string("¡") + (species ? species->name : std::string("El legendario")) + " se rinde! Es el momento de capturarlo");
+            showNotice(Notice::INFO, std::string("¡") + (species ? species->name : std::string("El legendario")) + " está debilitado! Captúralo: tienes " + std::to_string(LegendFight::CAPTURE_ATTEMPTS) + " pokéballs");
         }
         const int typeId = species && !species->types.empty() ? species->types.front() : -1;
         legend.update(dt, boss->hpFraction(), typeId, companion.center(), boss->center(), [&](const LegendFight::Zone& zone) {

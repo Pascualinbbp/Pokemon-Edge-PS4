@@ -80,7 +80,6 @@ namespace {
     constexpr float kOceanHalf = 1500.0f;
     constexpr float kHip = 0.62f;               // altura de la cadera del personaje
     constexpr float HOOK_ANIM_TIME = 1.5f;      // lo que dura la animación de recoger la caña con el pokémon enganchado
-    constexpr float kCaveLayerDepth = 1.5f; // un objeto más bajo que esto bajo el terreno está en la capa de cuevas
     constexpr float kShadowNormalOffset = 0.05f; // evita el moteado en superficies casi paralelas a la luz
     constexpr float kShadowDepthBias = 0.0001f;
 
@@ -585,28 +584,37 @@ std::vector<Renderer3D::Chunk> Renderer3D::createWater(ID3D11Device* device, con
         if (k > 6.5f && k < 7.5f) k += 0.45f * habitats.lavaCoolAt(col, row);
         return k;
     };
-    const auto vertexAt = [&](int col, int row) {
-        float y = level.at(col, row), depth = (std::max)(0.0f, level.at(col, row) - ground.at(col, row)), kind = 0.0f;
-        if (wet(col, row)) kind = codeAt(col, row);
-        else { // el borde de la orilla toma el nivel y el tipo del agua que tiene al lado
-            float sum = 0.0f;
-            int count = 0;
-            for (int dr = -1; dr <= 1; ++dr) {
-                for (int dc = -1; dc <= 1; ++dc) {
-                    if (!wet(col + dc, row + dr)) continue;
-                    sum += level.at(col + dc, row + dr);
-                    kind = codeAt(col + dc, row + dr);
-                    ++count;
+    const auto isLava = [](float k) { return k > 6.5f && k < 7.5f; };
+    // La lava y el agua van en mallas distintas: el tipo se interpola entre vértices y, si compartieran malla, en el borde entre un río y la lava saldrían tipos intermedios
+    // (lago, charca, cascada) y la textura de la lava se mezclaría con la del agua. Cada malla solo ve su propio líquido; el resto de nodos cuenta como orilla.
+    const auto build = [&](bool lavaMesh) {
+        const auto mine = [&](int c, int r) { return wet(c, r) && isLava(codeAt(c, r)) == lavaMesh; };
+        const auto vertexAt = [&](int col, int row) {
+            float y = level.at(col, row), depth = (std::max)(0.0f, level.at(col, row) - ground.at(col, row)), kind = 0.0f;
+            if (mine(col, row)) kind = codeAt(col, row);
+            else { // el borde de la orilla toma el nivel y el tipo del líquido de esta malla que tiene al lado
+                float sum = 0.0f;
+                int count = 0;
+                for (int dr = -1; dr <= 1; ++dr) {
+                    for (int dc = -1; dc <= 1; ++dc) {
+                        if (!mine(col + dc, row + dr)) continue;
+                        sum += level.at(col + dc, row + dr);
+                        kind = codeAt(col + dc, row + dr);
+                        ++count;
+                    }
                 }
+                if (count > 0) y = sum / static_cast<float>(count);
+                if (isLava(kind)) y = (std::min)(y, ground.at(col, row) - 0.08f); // la lava nunca se extiende por encima del terreno de la orilla: solo ocupa el surco
+                depth = 0.0f;
             }
-            if (count > 0) y = sum / static_cast<float>(count);
-            if (kind > 6.5f && kind < 7.5f) y = (std::min)(y, ground.at(col, row) - 0.08f); // la lava nunca se extiende por encima del terreno de la orilla: solo ocupa el surco
-            depth = 0.0f;
-        }
-        return Vertex{ { ground.nodeCoord(col), y, ground.nodeCoord(row) }, { depth, world.flowX.at(col, row), world.flowZ.at(col, row) }, { 1.0f, 1.0f, 1.0f, kind } };
+            return Vertex{ { ground.nodeCoord(col), y, ground.nodeCoord(row) }, { depth, world.flowX.at(col, row), world.flowZ.at(col, row) }, { 1.0f, 1.0f, 1.0f, kind } };
+        };
+        const auto keepCell = [&](int col, int row) { return mine(col, row) || mine(col + 1, row) || mine(col, row + 1) || mine(col + 1, row + 1); };
+        return buildChunks(device, n, vertexAt, keepCell);
     };
-    const auto keepCell = [&](int col, int row) { return wet(col, row) || wet(col + 1, row) || wet(col, row + 1) || wet(col + 1, row + 1); };
-    return buildChunks(device, n, vertexAt, keepCell);
+    std::vector<Chunk> chunks = build(false);
+    for (Chunk& chunk : build(true)) chunks.push_back(std::move(chunk));
+    return chunks;
 }
 
 // Galerías de cuevas y minas (UndergroundGeometry): cada lote de geometría es un trozo que se descarta si queda lejos.
@@ -1066,7 +1074,7 @@ void Renderer3D::init(ID3D11Device* device) {
     m_draws.reserve(256);
 }
 
-XMMATRIX Renderer3D::lightViewProj(const XMFLOAT3& lightDir, const XMFLOAT3& focus) {
+XMMATRIX Renderer3D::lightViewProj(const XMFLOAT3& lightDir, const XMFLOAT3& focus, const XMFLOAT3* lightPos) {
     const XMVECTOR toLight = XMVector3Normalize(XMLoadFloat3(&lightDir));
     const XMMATRIX view = XMMatrixLookAtLH(XMVectorScale(toLight, kLightDistance), XMVectorZero(), g_XMIdentityR1);
     // El centro del volumen de sombras, en el espacio de la luz, salta de texel en texel: las sombras no tiemblan al moverse.
@@ -1074,8 +1082,14 @@ XMMATRIX Renderer3D::lightViewProj(const XMFLOAT3& lightDir, const XMFLOAT3& foc
     XMStoreFloat3(&f, XMVector3TransformCoord(XMLoadFloat3(&focus), view));
     const float texel = 2.0f * kShadowHalfExtent / static_cast<float>(kShadowMapSize);
     const float cx = std::floor(f.x / texel + 0.5f) * texel, cy = std::floor(f.y / texel + 0.5f) * texel;
+    float nearZ = f.z - kLightDepth * 0.5f;
+    if (lightPos) { // luz puntual aproximada: lo que queda más cerca de la luz que ella misma (el techo sobre la lámpara) no puede taparla
+        XMFLOAT3 p;
+        XMStoreFloat3(&p, XMVector3TransformCoord(XMLoadFloat3(lightPos), view));
+        nearZ = (std::max)(nearZ, p.z);
+    }
     return view * XMMatrixOrthographicOffCenterLH(cx - kShadowHalfExtent, cx + kShadowHalfExtent, cy - kShadowHalfExtent, cy + kShadowHalfExtent,
-                                                  f.z - kLightDepth * 0.5f, f.z + kLightDepth * 0.5f);
+                                                  nearZ, f.z + kLightDepth * 0.5f);
 }
 
 void Renderer3D::add(const Mesh& mesh, CXMMATRIX world, const XMFLOAT4& tint, bool castsShadow, DrawKind kind, ID3D11ShaderResourceView* texture) {
@@ -1086,7 +1100,6 @@ void Renderer3D::add(const Mesh& mesh, CXMMATRIX world, const XMFLOAT4& tint, bo
         const float scale = (std::max)({ XMVectorGetX(XMVector3Length(world.r[0])), XMVectorGetX(XMVector3Length(world.r[1])), XMVectorGetX(XMVector3Length(world.r[2])) });
         draw.sphere = { XMVectorGetX(c), XMVectorGetY(c), XMVectorGetZ(c), mesh.radius * scale };
     }
-    if (castsShadow && m_scene) draw.cave = XMVectorGetY(world.r[3]) < m_scene->world.groundHeight(XMVectorGetX(world.r[3]), XMVectorGetZ(world.r[3])) - kCaveLayerDepth;
     m_draws.push_back(draw);
 }
 
@@ -2456,7 +2469,6 @@ void Renderer3D::drawAll(ID3D11DeviceContext* context, CXMMATRIX viewProj, bool 
     for (const Draw& draw : m_draws) {
         if (draw.kind == DrawKind::GLOW) continue;
         if (shadowPass ? !draw.castsShadow : !draw.visible) continue;
-        if (shadowPass && draw.cave != m_inCave) continue; // cada capa tiene sus propias sombras: en una cueva solo las de la cueva, y en la superficie nunca las de lo que hay bajo tierra
         if (draw.sphere.w >= 0.0f && !frustum.sees({ draw.sphere.x, draw.sphere.y, draw.sphere.z }, draw.sphere.w)) { ++m_cullCount; continue; }
         if (!shadowPass) {
             if (draw.kind != bound) {
@@ -2506,6 +2518,7 @@ void Renderer3D::drawGlow(ID3D11DeviceContext* context, CXMMATRIX viewProj) cons
 
 // Pasada de profundidad desde la luz. El suelo no proyecta sombra (solo la recibe).
 void Renderer3D::renderShadowMap(ID3D11DeviceContext* context, CXMMATRIX lightViewProj) const {
+    ID3D11DepthStencilView* target = m_shadowDsv.Get();
     ComPtr<ID3D11RenderTargetView> rtv;
     ComPtr<ID3D11DepthStencilView> dsv;
     context->OMGetRenderTargets(1, rtv.GetAddressOf(), dsv.GetAddressOf());
@@ -2517,8 +2530,8 @@ void Renderer3D::renderShadowMap(ID3D11DeviceContext* context, CXMMATRIX lightVi
     context->PSSetShaderResources(0, 1, &none); // el mapa no puede estar a la vez como entrada y como destino
 
     const D3D11_VIEWPORT shadowViewport = { 0.0f, 0.0f, static_cast<float>(kShadowMapSize), static_cast<float>(kShadowMapSize), 0.0f, 1.0f };
-    context->OMSetRenderTargets(0, nullptr, m_shadowDsv.Get());
-    context->ClearDepthStencilView(m_shadowDsv.Get(), D3D11_CLEAR_DEPTH, 1.0f, 0);
+    context->OMSetRenderTargets(0, nullptr, target);
+    context->ClearDepthStencilView(target, D3D11_CLEAR_DEPTH, 1.0f, 0);
     context->RSSetViewports(1, &shadowViewport);
     context->RSSetState(m_shadowRaster.Get());
 
@@ -2527,6 +2540,7 @@ void Renderer3D::renderShadowMap(ID3D11DeviceContext* context, CXMMATRIX lightVi
     context->VSSetShader(m_shadowVertexShader.Get(), nullptr, 0);
     context->PSSetShader(nullptr, nullptr, 0);
     drawAll(context, lightViewProj, true);
+    drawShadowTerrain(context, lightViewProj); // el relieve también tapa la luz: lo que queda bajo el suelo no recibe sol ni sombras de la superficie
 
     context->RSSetState(nullptr);
     context->RSSetViewports(1, &viewport);
@@ -2562,6 +2576,13 @@ void Renderer3D::drawWater(ID3D11DeviceContext* context, CXMMATRIX viewProj) con
     context->OMSetBlendState(nullptr, blendFactor, 0xFFFFFFFF);
     context->OMSetDepthStencilState(nullptr, 0);
     context->RSSetState(nullptr);
+}
+
+// El relieve y las galerías también tapan la luz (la pasada ya tiene el shader de profundidad y los buffers de vértices del terreno).
+void Renderer3D::drawShadowTerrain(ID3D11DeviceContext* context, CXMMATRIX lightViewProj) const {
+    const float range = kShadowHalfExtent * 1.3f;
+    drawChunks(context, m_terrain, lightViewProj, range);
+    drawChunks(context, m_cave, lightViewProj, range);
 }
 
 void Renderer3D::updateFrame(ID3D11DeviceContext* context, const DayCycle::Lighting& light, CXMMATRIX view, CXMMATRIX lightViewProj, const Environment& env) {
@@ -2636,13 +2657,7 @@ void Renderer3D::render(ID3D11DeviceContext* context, const Scene& scene, int wi
     m_focus = env.focus;
 
     DayCycle::Lighting light = scene.dayCycle.lighting();
-    m_inCave = scene.player.body.underground; // la capa lo decide la escena (no la oscuridad): sin parpadeos ni sombras de la superficie
-    if (m_inCave) { // bajo tierra no hay sol ni luna: una luz fija desde arriba (las lámparas y cristales ponen el resto) y sus propias sombras
-        light.lightDir = { 0.30f, 0.93f, 0.20f };
-        light.lightColor = { 0.60f, 0.56f, 0.50f };
-        light.ambientSky = { 0.34f, 0.33f, 0.31f };
-        light.ambientGround = { 0.20f, 0.19f, 0.18f };
-    }
+    m_inCave = scene.player.body.underground;
     {   // Bioluminiscencia: solo brilla donde hay muy poca luz (cuevas, de noche cerrada o en lo hondo del agua) y se enciende y apaga poco a poco
         const float night = (std::clamp)((0.30f - light.ambientSky.y) / 0.25f, 0.0f, 1.0f);
         const float deep = env.underwater ? (std::clamp)((scene.world.waterLevel(env.eye.x, env.eye.z, scene.player.body.feet()) - env.eye.y - 3.0f) / 8.0f, 0.0f, 1.0f) : 0.0f;
@@ -2652,7 +2667,6 @@ void Renderer3D::render(ID3D11DeviceContext* context, const Scene& scene, int wi
     }
     const XMMATRIX view = scene.getViewMatrix();
     const XMMATRIX viewProj = view * XMLoadFloat4x4(&m_proj);
-    const XMMATRIX lightMatrix = lightViewProj(light.lightDir, env.focus);
     using PerfClock = std::chrono::steady_clock;
     const auto perfStart = PerfClock::now();
     const auto perfMs = [](PerfClock::time_point from, PerfClock::time_point to) { return std::chrono::duration<double, std::milli>(to - from).count(); };
@@ -2665,6 +2679,35 @@ void Renderer3D::render(ID3D11DeviceContext* context, const Scene& scene, int wi
     });
     const auto perfCollected = PerfClock::now();
     m_drawCount = m_triCount = m_cullCount = 0;
+
+    // Una sola regla de luz para todo el mundo: la luz que proyecta sombras es la dominante donde está el jugador. Arriba es el sol (o la luna); bajo tierra el suelo
+    // tapa el sol y la dominante es la lámpara o cristal más cercano. Todo lo que hay en el mundo (relieve incluido) tapa esa luz, así que nada de la superficie
+    // atraviesa el suelo y cada cueva tiene las sombras de sus propias luces. El cambio de una a otra es gradual.
+    const Lamp* key = nullptr;
+    for (const Lamp& lamp : m_lamps) if (!lamp.aura) { key = &lamp; break; }
+    const float keyGoal = (m_inCave && key) ? 1.0f : 0.0f;
+    m_keyBlend += (keyGoal - m_keyBlend) * 0.10f;
+    if (key) {
+        if (m_keyBlend < 0.02f) m_keyPos = key->position;
+        else m_keyPos = { m_keyPos.x + (key->position.x - m_keyPos.x) * 0.15f, m_keyPos.y + (key->position.y - m_keyPos.y) * 0.15f, m_keyPos.z + (key->position.z - m_keyPos.z) * 0.15f };
+    }
+    XMFLOAT3 keyDir = { 0.0f, 1.0f, 0.0f };
+    if (m_keyBlend > 0.001f) {
+        float dx = m_keyPos.x - env.focus.x, dy = m_keyPos.y - env.focus.y, dz = m_keyPos.z - env.focus.z;
+        const float flat = (std::max)(0.01f, std::sqrt(dx * dx + dz * dz));
+        dy = (std::max)(dy, flat * 0.45f); // nunca rasante: la sombra caería a kilómetros
+        const float length = std::sqrt(dx * dx + dy * dy + dz * dz);
+        keyDir = { dx / length, dy / length, dz / length };
+        const float k = m_keyBlend;
+        const XMFLOAT3 sun = light.lightDir;
+        XMFLOAT3 d = { sun.x + (keyDir.x - sun.x) * k, sun.y + (keyDir.y - sun.y) * k, sun.z + (keyDir.z - sun.z) * k };
+        const float dl = (std::max)(0.001f, std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z));
+        light.lightDir = { d.x / dl, d.y / dl, d.z / dl };
+        light.lightColor = { light.lightColor.x + (0.60f - light.lightColor.x) * k, light.lightColor.y + (0.56f - light.lightColor.y) * k, light.lightColor.z + (0.50f - light.lightColor.z) * k };
+        light.ambientSky = { light.ambientSky.x + (0.34f - light.ambientSky.x) * k, light.ambientSky.y + (0.33f - light.ambientSky.y) * k, light.ambientSky.z + (0.31f - light.ambientSky.z) * k };
+        light.ambientGround = { light.ambientGround.x + (0.20f - light.ambientGround.x) * k, light.ambientGround.y + (0.19f - light.ambientGround.y) * k, light.ambientGround.z + (0.18f - light.ambientGround.z) * k };
+    }
+    const XMMATRIX lightMatrix = (m_keyBlend > 0.5f) ? lightViewProj(light.lightDir, env.focus, &m_keyPos) : lightViewProj(light.lightDir, env.focus);
     if (m_glow > 0.01f) { // la luz del pokémon con Bioluminiscencia (el acompañante) entra en las lámparas del shader
         const XMFLOAT3 glowAt = scene.companionLightPoint();
         m_lamps.insert(m_lamps.begin(), Lamp{ { glowAt.x, glowAt.y, glowAt.z }, 30.0f, { 1.00f * m_glow, 0.93f * m_glow, 0.80f * m_glow }, 0.0f, true });

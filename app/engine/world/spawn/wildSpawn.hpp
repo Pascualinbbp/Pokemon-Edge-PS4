@@ -77,6 +77,7 @@ namespace WildSpawn {
     }
 
     inline float baseOf(const GameData& data, const PokemonSpecies& species, const Context& context) {
+        if (species.itemForm) return 0.0f; // las formas de objeto no salen salvajes
         if (data.legendary(species)) return 0.0f; // los legendarios nunca aparecen sueltos: solo se invocan en la estatua
         return fits(species, context) ? (context.habitats.empty() ? 1.0f : baseWeight(data, species, context)) * rodFactor(species, context) * data.spawnMultiplier(species) : 0.0f;
     }
