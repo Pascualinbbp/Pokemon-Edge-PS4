@@ -18,9 +18,10 @@ namespace StarterComponent {
         inline int stage = 0;     // 0 = Oak habla, 1 = elegir (pantalla de la máquina, solo con los sprites de los iniciales que quedan)
         inline int page = 0;      // línea de Oak
         inline int selected = -1; // inicial marcado (id de especie)
+        inline float scroll = 0.0f; // desplazamiento de la lista cuando no caben todos
         inline bool fresh = true; // primer fotograma tras abrir la interfaz: el escenario decide si Oak habla o se elige
 
-        inline void reset() { stage = 0; page = 0; selected = -1; fresh = true; }
+        inline void reset() { stage = 0; page = 0; selected = -1; scroll = 0.0f; fresh = true; }
 
         // Lo que dice Oak antes de dejar elegir.
         inline std::vector<std::string> lines(const Scene::StarterOffer& offer) {
@@ -43,27 +44,42 @@ namespace StarterComponent {
 
         if (detail::stage == 1) { // pantalla de elección: solo el sprite de cada inicial que queda en la máquina
             const int count = static_cast<int>(offer.species.size());
-            const float cell = 150.0f, gap = 22.0f, radius = 62.0f;
-            const int perRow = (std::max)(1, (std::min)(count, static_cast<int>((screen.x - 120.0f + gap) / (cell + gap))));
-            const int rows = (count + perRow - 1) / perRow;
-            const float w = (std::max)(600.0f, perRow * cell + (perRow - 1) * gap + 80.0f), h = 150.0f + rows * (cell + gap) + 70.0f;
+            // La cuadrícula se ajusta para que quepan todos los iniciales; si aun así no caben (muchos), se desplaza con la rueda del ratón.
+            const float availW = screen.x - 120.0f, availH = screen.y - 40.0f - 150.0f - 70.0f;
+            float cell = 150.0f, gap = 22.0f;
+            int perRow = 1, rows = 1;
+            for (; cell >= 66.0f; cell -= 6.0f) {
+                gap = cell * 0.15f;
+                perRow = (std::max)(1, (std::min)(count, static_cast<int>((availW + gap) / (cell + gap))));
+                rows = (count + perRow - 1) / perRow;
+                if (rows * (cell + gap) <= availH) break;
+            }
+            cell = (std::max)(cell, 66.0f);
+            const float radius = cell * 0.41f, listH = (std::min)(rows * (cell + gap), availH), maxScroll = (std::max)(0.0f, rows * (cell + gap) - availH);
+            const float w = (std::max)(600.0f, perRow * cell + (perRow - 1) * gap + 80.0f), h = 150.0f + listH + 70.0f;
             const ImVec2 a((screen.x - w) * 0.5f, (std::max)(20.0f, (screen.y - h) * 0.5f)), b(a.x + w, a.y + h);
             GuiCards::panel(dl, a, b);
             GuiCards::text(dl, ImVec2(a.x + 30.0f, a.y + 22.0f), IM_COL32(255, 215, 90, 255), "Elige a tu pokémon inicial", 1.3f);
+            if (maxScroll > 0.0f) detail::scroll = (std::clamp)(detail::scroll - ImGui::GetIO().MouseWheel * (cell + gap) * 0.5f, 0.0f, maxScroll); else detail::scroll = 0.0f;
+            const float listTop = a.y + 90.0f;
+            dl->PushClipRect(ImVec2(a.x, listTop - 4.0f), ImVec2(b.x, listTop + listH + 4.0f), true);
             for (int i = 0; i < count; ++i) {
                 const int row = i / perRow, col = i % perRow, inRow = (std::min)(perRow, count - row * perRow);
                 const float rowWidth = inRow * cell + (inRow - 1) * gap;
-                const ImVec2 topLeft(a.x + (w - rowWidth) * 0.5f + col * (cell + gap), a.y + 90.0f + row * (cell + gap));
+                const ImVec2 topLeft(a.x + (w - rowWidth) * 0.5f + col * (cell + gap), listTop + row * (cell + gap) - detail::scroll);
+                if (topLeft.y + cell < listTop - 4.0f || topLeft.y > listTop + listH + 4.0f) continue; // fuera del recuadro visible
                 const int id = offer.species[static_cast<size_t>(i)]->id;
                 ImGui::SetCursorScreenPos(topLeft);
                 const bool picked = detail::selected == id;
                 if (GuiCards::button(("##starterPick" + std::to_string(id)).c_str(), "", ImVec2(cell, cell), true, picked ? IM_COL32(40, 150, 120, 255) : IM_COL32(60, 64, 84, 255))) detail::selected = id;
-                const ImVec2 centre(topLeft.x + cell * 0.5f, topLeft.y + cell * 0.5f);
+                const ImVec2 centre(topLeft.x + cell * 0.5f, topLeft.y + cell * 0.5f - 6.0f);
                 if (picked) dl->AddCircle(centre, radius + 6.0f, IM_COL32(255, 215, 90, 255), 40, 4.0f);
                 ItemIcon::creature(dl, centre, radius, id, picked ? 1.0f : 0.85f, 0.0f, false);
                 const std::string& label = offer.species[static_cast<size_t>(i)]->name;
-                GuiCards::text(dl, ImVec2(centre.x - label.size() * 4.6f, topLeft.y + cell - 26.0f), picked ? IM_COL32(255, 215, 90, 255) : IM_COL32(225, 228, 240, 255), label.c_str(), 0.95f);
+                GuiCards::text(dl, ImVec2(centre.x - label.size() * 4.6f * (std::min)(1.0f, cell / 130.0f), topLeft.y + cell - 22.0f), picked ? IM_COL32(255, 215, 90, 255) : IM_COL32(225, 228, 240, 255), label.c_str(), cell >= 110.0f ? 0.95f : 0.75f);
             }
+            dl->PopClipRect();
+            if (maxScroll > 0.0f) GuiCards::text(dl, ImVec2(b.x - 330.0f, a.y + 30.0f), IM_COL32(170, 175, 195, 255), "Rueda del ratón: ver más iniciales", 0.85f);
             const float by = b.y - 56.0f;
             ImGui::SetCursorScreenPos(ImVec2(b.x - 520.0f, by));
             if (GuiCards::button("##starterBack", "VOLVER", ImVec2(170.0f, 40.0f), true, IM_COL32(110, 60, 60, 255))) { detail::reset(); return true; }

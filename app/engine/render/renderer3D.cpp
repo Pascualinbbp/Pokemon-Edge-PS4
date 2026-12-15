@@ -605,6 +605,7 @@ std::vector<Renderer3D::Chunk> Renderer3D::createWater(ID3D11Device* device, con
                 }
                 if (count > 0) y = sum / static_cast<float>(count);
                 if (isLava(kind)) y = (std::min)(y, ground.at(col, row) - 0.08f); // la lava nunca se extiende por encima del terreno de la orilla: solo ocupa el surco
+                if (wet(col, row)) y = (std::min)(y, ground.at(col, row) - 0.08f);   // un nodo mojado por el otro líquido queda oculto bajo el terreno: si no, el agua flotaría sobre el surco de la lava
                 depth = 0.0f;
             }
             return Vertex{ { ground.nodeCoord(col), y, ground.nodeCoord(row) }, { depth, world.flowX.at(col, row), world.flowZ.at(col, row) }, { 1.0f, 1.0f, 1.0f, kind } };

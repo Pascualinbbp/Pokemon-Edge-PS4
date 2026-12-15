@@ -94,7 +94,7 @@ class PokemonSpeciesDao {
         std::vector<char> byItem(n, 0), byOther(n, 0);
         for (const PokemonSpecies& s : species) for (const Evolution& e : s.evolutions) {
             if (e.toId < 0 || e.toId > maxId || indexOf[static_cast<size_t>(e.toId)] < 0) continue;
-            (e.method == Evolution::Method::STONE ? byItem : byOther)[static_cast<size_t>(indexOf[static_cast<size_t>(e.toId)])] = 1;
+            (e.method == Evolution::Method::STONE || e.method == Evolution::Method::TRADE ? byItem : byOther)[static_cast<size_t>(indexOf[static_cast<size_t>(e.toId)])] = 1;
         }
         for (size_t i = 0; i < n; ++i) species[i].itemForm = byItem[i] && !byOther[i];
     }
@@ -161,7 +161,7 @@ class PokemonSpeciesDao {
         }
         // Los que solo se consiguen evolucionando con un objeto (mineral) no viven salvajes en el mundo.
         std::vector<int> byItem;
-        for (const PokemonSpecies& entry : species) for (const Evolution& evolution : entry.evolutions) if (evolution.method == Evolution::Method::STONE) byItem.push_back(evolution.toId);
+        for (const PokemonSpecies& entry : species) for (const Evolution& evolution : entry.evolutions) if (evolution.method == Evolution::Method::STONE || evolution.method == Evolution::Method::TRADE) byItem.push_back(evolution.toId);
         const auto isByItem = [&](int id) { return std::find(byItem.begin(), byItem.end(), id) != byItem.end(); };
         for (PokemonSpecies& entry : species) {
             if (!isByItem(entry.id)) continue;

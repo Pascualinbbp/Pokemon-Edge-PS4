@@ -194,6 +194,7 @@ namespace PokedexComponent {
                     case Evolution::Method::STONE:     how = "piedra"; break;
                     case Evolution::Method::FAINT:     how = "derrotado en combate (nivel " + std::to_string(evolution.level) + ")"; break;
                     case Evolution::Method::WATERFALL: how = "remontando una cascada"; break;
+                    case Evolution::Method::TRADE:     how = "intercambio"; break;
                 }
                 line("Evoluciona:", std::string(known ? next->name : "???") + "  (" + how + ")");
             }

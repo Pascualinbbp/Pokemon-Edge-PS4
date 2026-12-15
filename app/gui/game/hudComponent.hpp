@@ -309,10 +309,17 @@ namespace HudComponent {
             dl->AddRectFilled(ImVec2(top.x - 10.0f, top.y - 8.0f), ImVec2(top.x + w + 10.0f, top.y + 56.0f), IM_COL32(12, 14, 24, 200), 10.0f);
             std::snprintf(text, sizeof(text), "%s  Nv. %d", l.bossName.c_str(), l.bossLevel);
             centered(dl, ImVec2(top.x + w * 0.5f, top.y + 8.0f), text, 1.0f, IM_COL32(255, 235, 170, 255));
-            dl->AddRectFilled(ImVec2(top.x, top.y + 26.0f), ImVec2(top.x + w, top.y + 42.0f), IM_COL32(40, 20, 24, 255), 5.0f);
+            if (!l.surrendered) dl->AddRectFilled(ImVec2(top.x, top.y + 26.0f), ImVec2(top.x + w, top.y + 42.0f), IM_COL32(40, 20, 24, 255), 5.0f); // debilitado: sin barra de vida
             const float hp = (std::clamp)(l.bossHp, 0.0f, 1.0f);
-            if (hp > 0.0f) dl->AddRectFilled(ImVec2(top.x, top.y + 26.0f), ImVec2(top.x + w * hp, top.y + 42.0f), hp > 0.5f ? IM_COL32(90, 210, 110, 255) : hp > 0.2f ? IM_COL32(240, 190, 60, 255) : IM_COL32(235, 70, 60, 255), 5.0f);
-            if (l.surrendered) { std::snprintf(text, sizeof(text), "DEBILITADO: ¡CAPTÚRALO!   Pokéballs: %d", l.attempts); centered(dl, ImVec2(screen.x * 0.5f, top.y + 74.0f), text, 0.95f, IM_COL32(120, 255, 170, 255)); }
+            if (!l.surrendered && hp > 0.0f) dl->AddRectFilled(ImVec2(top.x, top.y + 26.0f), ImVec2(top.x + w * hp, top.y + 42.0f), hp > 0.5f ? IM_COL32(90, 210, 110, 255) : hp > 0.2f ? IM_COL32(240, 190, 60, 255) : IM_COL32(235, 70, 60, 255), 5.0f);
+            if (l.surrendered) { // aviso fijo hasta que se capture o escape
+                const float pw = 420.0f, py = top.y + 34.0f;
+                dl->AddRectFilled(ImVec2(screen.x * 0.5f - pw * 0.5f, py), ImVec2(screen.x * 0.5f + pw * 0.5f, py + 62.0f), IM_COL32(18, 40, 32, 235), 8.0f);
+                dl->AddRect(ImVec2(screen.x * 0.5f - pw * 0.5f, py), ImVec2(screen.x * 0.5f + pw * 0.5f, py + 62.0f), IM_COL32(120, 255, 170, 255), 8.0f, 0, 2.0f);
+                centered(dl, ImVec2(screen.x * 0.5f, py + 10.0f), "¡DEBILITADO! Captúralo con una pokéball", 1.0f, IM_COL32(120, 255, 170, 255));
+                std::snprintf(text, sizeof(text), "Pokéballs restantes: %d / %d", l.attempts, 10);
+                centered(dl, ImVec2(screen.x * 0.5f, py + 34.0f), text, 0.9f, IM_COL32(235, 240, 245, 255));
+            }
             if (l.shield > 0.0f) centered(dl, ImVec2(screen.x * 0.5f, top.y + 74.0f), "PROTEGIDO", 0.9f, IM_COL32(150, 220, 255, 255));
             if (l.surrendered || l.moves.empty()) return;
             // Menú de movimientos, abajo en el centro.

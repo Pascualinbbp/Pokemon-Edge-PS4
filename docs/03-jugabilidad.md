@@ -6,7 +6,7 @@
 
 ---
 
-Todos los valores indicados proceden del código actual (versión 0.0.2) y de los datos de prueba de la base de datos. El juego está en desarrollo: el mundo es una zona de pruebas.
+Todos los valores indicados proceden del código actual (versión 0.0.1) y de los datos de prueba de la base de datos. El juego está en desarrollo: el mundo es una zona de pruebas.
 
 ## Mundo
 
@@ -172,9 +172,9 @@ En la ficha, bajo los EVs, aparecen los botones de Vitamina, Chapa plata y Chapa
 - En el punto de inicio hay una estatua, con su indicador de interacción sobre ella. Se elige un legendario (Q/E o L1/R1) y se invoca.
 - El legendario queda fijo en una zona de combate y ataca con zonas visibles en el suelo: círculos sobre el compañero, ondas alrededor del legendario y haces hacia el compañero.
 - El compañero sigue al jugador, que se mueve para esquivar las zonas.
-- Los movimientos del compañero se eligen en un menú de cuatro. El clic (R2 en mando) lanza el resaltado y el resaltado pasa solo al siguiente movimiento que esté listo, así que basta pulsar el botón de ataque. Q/E (L1/R1) cambian el elegido a mano. Hay una pausa mínima entre movimientos.
+- Los movimientos del compañero se eligen en un menú de cuatro. La rueda del ratón (L1/R1 en mando) cambia el movimiento elegido y el clic (R2) lo lanza; el resaltado se queda en el movimiento elegido. Las teclas 1 a 4 siguen cambiando de pokémon. Hay una pausa mínima entre movimientos.
 - Los de estado levantan un escudo breve; los de daño tienen enfriamiento propio.
-- Mientras el legendario tenga vida las pokéballs rebotan. Al debilitarse se queda en el sitio, deja de atacar y se puede capturar, con un máximo de 10 pokéballs. Si escapa de todas, se marcha. Capturado, no se une al equipo: se registra en la Pokédex y el laboratorio lo agradece con un aviso.
+- Mientras el legendario tenga vida las pokéballs rebotan. Al derrotarlo se entregan 10 Honor Ball; el legendario se queda en el sitio sin barra de vida, deja de atacar y se puede capturar, con un máximo de 10 pokéballs. Un aviso fijo muestra cuántas quedan. Si escapa de todas, se marcha. Capturado, no se une al equipo: se registra en la Pokédex y el laboratorio lo agradece con un aviso.
 
 ---
 

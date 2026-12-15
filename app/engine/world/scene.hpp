@@ -211,7 +211,7 @@ struct Scene {
             m_wasAiming = m_aiming;
         }
         updatePotionFx(dt);
-        const bool legendMenu = legend.active && !legend.surrendered; // en el combate contra un legendario, Q/E (L1/R1) y R (triángulo) / teclas 1-4 manejan los movimientos
+        const bool legendMenu = legend.active && !legend.surrendered; // en el combate contra un legendario, la rueda del ratón (L1/R1) elige el movimiento y el clic (R2) lo lanza; las teclas 1-4 siguen cambiando de pokémon
         const bool wheel = updateRadioWheel(dt, input); // con la rueda abierta la mira y el lanzamiento quedan bloqueados
         if (input.ballSwitch != 0 && !wheel) {
             if (legendMenu) legend.selectedMove = ((legend.selectedMove + input.ballSwitch) % 4 + 4) % 4;
@@ -225,8 +225,7 @@ struct Scene {
             storage.cycleMode();
             showNotice(Notice::INFO, std::string("Modo: ") + CompanionRules::label(storage.mode));
         }
-        if (input.teamSelect > 0 && legendMenu) { if (input.teamSelect <= 4) legendMove(input.teamSelect - 1); }
-        else if (input.teamSelect > 0) storage.setActive(input.teamSelect - 1); // la misma tecla que el que ya está fuera no cambia nada
+        if (input.teamSelect > 0) storage.setActive(input.teamSelect - 1); // la misma tecla que el que ya está fuera no cambia nada
 
         const bool farm = inFarm(); // en la granja no sale nada: ni pokémon, ni cofres, ni flores, ni objetos
         updateWarp(dt);
@@ -3133,11 +3132,12 @@ struct Scene {
         const OwnedPokemon* lead = storage.active();
         const PokemonSpecies* mine = lead ? m_data->speciesById(lead->speciesId) : nullptr;
         const PokemonSpecies* species = nullptr;
-        for (int tries = 0; tries < 200 && (!species || m_data->legendary(*species) || (mine && tries < 30 && !DamageRules::compute(*m_data, *mine, level, *species, level).lands())); ++tries) { // nunca un legendario, ni uno al que el líder no pueda hacer daño
+        const auto inBand = [&](const PokemonSpecies& s) { return level >= (std::min)(s.minLevel, PokemonRules::bandTop(s)) && level <= PokemonRules::bandTop(s); };
+        for (int tries = 0; tries < 400 && (!species || m_data->legendary(*species) || species->itemForm || (tries < 300 && !inBand(*species)) || (mine && tries < 30 && !DamageRules::compute(*m_data, *mine, level, *species, level).lands())); ++tries) { // nunca un legendario, solo especies cuya etapa admite ese nivel, y si se puede una a la que el líder haga daño
             species = &m_data->species[static_cast<size_t>(RandomUtil::integer(0, static_cast<int>(m_data->species.size()) - 1))];
         }
         rival.speciesId = species->id;
-        rival.level = (std::max)(2, level);
+        rival.level = (std::clamp)((std::max)(2, level), (std::min)(species->minLevel, PokemonRules::bandTop(*species)), PokemonRules::bandTop(*species)); // siempre dentro de la franja de su etapa
         storage.ensureMoves(rival);
         return rival;
     }
@@ -3442,7 +3442,6 @@ struct Scene {
             legend.shield = LegendFight::SHIELD_SECONDS;
             legend.cooldown[static_cast<size_t>(slot)] = 7.0f;
             showNotice(Notice::INFO, me->name + " usa " + move->name + ": se protege");
-            advanceLegendMove(slot);
             return true;
         }
         const float effectiveness = m_data->typeChart.multiplier(move->typeId, foe->types);
@@ -3455,16 +3454,7 @@ struct Scene {
         fraction = (std::max)(0.0f, (std::min)(fraction, boss->hpFraction() - LegendFight::SURRENDER_HP)); // nunca lo derrota: se rinde y se captura
         if (fraction > 0.0f) boss->damage(fraction);
         boss->addAttacker(storage.activeIndex());
-        advanceLegendMove(slot);
-        return true;
-    }
-    // Tras lanzar un movimiento el resaltado pasa al siguiente que esté listo: pulsando solo el botón de ataque se van usando todos.
-    void advanceLegendMove(int used) {
-        for (int step = 1; step <= 4; ++step) {
-            const int next = (used + step) % 4;
-            if (legend.cooldown[static_cast<size_t>(next)] <= 0.0f) { legend.selectedMove = next; return; }
-        }
-        legend.selectedMove = (used + 1) % 4;
+        return true; // el resaltado se queda donde está: el jugador decide cuándo cambiar de movimiento
     }
     public:
 
@@ -3480,7 +3470,7 @@ struct Scene {
         const PokemonSpecies* species = m_data->speciesById(boss->speciesId());
         if (!legend.surrendered && boss->hpFraction() <= LegendFight::SURRENDER_HP + 0.001f) {
             legend.surrendered = true;
-            showNotice(Notice::INFO, std::string("¡") + (species ? species->name : std::string("El legendario")) + " está debilitado! Captúralo: tienes " + std::to_string(LegendFight::CAPTURE_ATTEMPTS) + " pokéballs");
+            if (inventory.add(6, 10)) { showNotice(Notice::INFO, "Has derrotado a " + (species ? species->name : std::string("el legendario")) + ": recibes 10 Honor Ball"); }
         }
         const int typeId = species && !species->types.empty() ? species->types.front() : -1;
         legend.update(dt, boss->hpFraction(), typeId, companion.center(), boss->center(), [&](const LegendFight::Zone& zone) {

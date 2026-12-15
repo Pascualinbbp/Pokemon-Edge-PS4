@@ -29,7 +29,7 @@ struct BaseStats {
 
 // Cómo evoluciona un pokémon (tabla evolution).
 struct Evolution {
-    enum class Method { LEVEL, STONE, FAINT, WATERFALL };
+    enum class Method { LEVEL, STONE, FAINT, WATERFALL, TRADE }; // TRADE: por intercambio (aún no existe el intercambio: esas formas no se consiguen todavía)
     // Condición extra (solo LEVEL): depende de las estadísticas base de ese ejemplar (Tyrogue).
     enum class Condition { NONE, ATTACK_ABOVE_SP_ATTACK, SP_ATTACK_ABOVE_ATTACK, ATTACK_EQUALS_SP_ATTACK };
     int toId = -1;
@@ -52,7 +52,7 @@ struct Evolution {
     }
 
     static Method parse(const std::string& text) {
-        return text == "STONE" ? Method::STONE : text == "FAINT" ? Method::FAINT : text == "WATERFALL" ? Method::WATERFALL : Method::LEVEL;
+        return text == "STONE" ? Method::STONE : text == "FAINT" ? Method::FAINT : text == "WATERFALL" ? Method::WATERFALL : text == "TRADE" ? Method::TRADE : Method::LEVEL;
     }
 };
 

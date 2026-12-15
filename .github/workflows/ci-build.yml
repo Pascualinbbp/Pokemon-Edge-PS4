@@ -100,7 +100,7 @@ jobs:
         run: |
           TC="$OO_PS4_TOOLCHAIN"; P="$OO_TOOLS/pkgtool/PkgTool.Core"
           TITLE_ID=PKEDG0001; CONTENT_ID=IV0000-PKEDG0001_00-POKEMONEDGE00000
-          APP_VER=$(awk -F. '{printf "%02d.%02d", $1, $2}' version.txt)
+          APP_VER=01.00 # versión del paquete para la PS4 (la del juego va en version.json): un 00.00 hace que GoldHEN rechace la instalación
           cd pkg
           mkdir -p sce_sys/about sce_module data
           cp ../sce_sys/icon0.png sce_sys/; cp ../sce_sys/about/right.sprx sce_sys/about/; cp ../sce_module/* sce_module/

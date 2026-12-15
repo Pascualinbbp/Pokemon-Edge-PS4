@@ -8,7 +8,7 @@
 
 ## Descarga
 
-Última versión: [PokemonEdge.pkg](https://github.com/Pascualinbbp/Pokemon-Edge-PS4/releases/latest/download/PokemonEdge.pkg). Versión actual del juego: 0.0.2. Repositorio: https://github.com/Pascualinbbp/Pokemon-Edge-PS4.
+Última versión: [PokemonEdge.pkg](https://github.com/Pascualinbbp/Pokemon-Edge-PS4/releases/latest/download/PokemonEdge.pkg). Versión actual del juego: 0.0.1. Repositorio: https://github.com/Pascualinbbp/Pokemon-Edge-PS4.
 
 ## Requisitos
 - PS4 con GoldHEN activo y FTP de GoldHEN (puerto 2121) o USB.

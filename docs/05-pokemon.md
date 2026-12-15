@@ -31,6 +31,7 @@ Las franjas las calcula el propio motor al cargar la base de datos (`PokemonSpec
 - Las formas que se obtienen por piedra u objeto nunca aparecen salvajes: solo sus etapas anteriores.
 - Un salvaje nunca sale por encima del tope de su etapa salvo en la última: un Torchic no puede aparecer por encima del nivel 16.
 - Las formas por evento (Magikarp con cascadas, Primeape por debilitamiento) sí aparecen salvajes en su forma evolucionada.
+- Los pokémon que entrena un entrenador y los alfas también respetan la franja: el entrenador solo usa especies cuya etapa admite su nivel, y el alfa de una manada se adapta al nivel de la manada. Solo es la forma evolucionada si ese nivel cae en la franja de la forma (o si evoluciona por un suceso del mundo).
 
 ## Tyrogue
 
@@ -54,6 +55,10 @@ Cada especie tiene una lista fija de movimientos por nivel en `pokemon_move (pok
 - Al subir de nivel aprende el movimiento que su lista fije para ese nivel. Si ya lleva 4, el juego pregunta si olvida uno.
 - Al evolucionar aprende lo que la nueva especie tenga hasta su nivel actual.
 - Las especies sin lista usan el sistema anterior (aprendizaje aleatorio por tipo).
+
+## Quinta generación
+
+Teselia se añade con la generación 5 (especies 487 a 622). Los iniciales son Snivy, Tepig y Oshawott. Los legendarios (Tornadus, Thundurus, Landorus, Enamorus, Reshiram, Zekrom, Kyurem y Genesect) siguen la regla de los legendarios: solo se combaten en la estatua. Karrablast y Shelmet evolucionan por intercambio (método `TRADE`), que todavía no está disponible.
 
 ## Cuarta generación
 

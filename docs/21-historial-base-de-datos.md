@@ -8,6 +8,12 @@
 
 Cada sección describe el cambio respecto a la versión anterior. Los scripts `neon_vNN.sql` se aplican en orden y no se repiten.
 
+## Cambios v83
+
+- Quinta generación (Teselia): especies 487 a 622 (generación 5 en la tabla `generation`), con evoluciones, habilidades, hábitats, condiciones y movimientos por nivel. Los iniciales son Snivy, Tepig y Oshawott. Requiere v76 a v81 aplicadas.
+- Todas las especies no legendarias suman 320, 380, 440 o 560 según su etapa; los legendarios, 680.
+- Nuevo método de evolución `TRADE` (intercambio) en la tabla `evolution`. Lo usan Karrablast y Shelmet; el intercambio aún no existe en el juego, así que sus formas evolucionadas no se consiguen todavía y no aparecen salvajes.
+
 ## Cambios v81
 
 - Los legendarios (rareza Legendario) suman 680 de estadísticas base.

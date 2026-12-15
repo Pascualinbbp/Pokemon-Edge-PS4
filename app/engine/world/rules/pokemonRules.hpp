@@ -32,12 +32,14 @@ namespace PokemonRules {
     inline int rollLevel(const PokemonSpecies& species) { return RandomUtil::integer((std::min)(species.minLevel, bandTop(species)), bandTop(species)); }
     // Los pokémon de rareza Excepcional o mayor (los casi legendarios) van siempre solos: ni manadas ni alfas.
     inline bool solitary(const PokemonSpecies& species) { return species.rarityId >= 6; }
-    // Nivel de un miembro de la manada que acompaña a un líder de nivel 'leaderLevel': 1 o 2 niveles por debajo si el líder es un alfa, en torno a él si no.
-    inline int packMemberLevel(const PokemonSpecies& species, int leaderLevel, bool alphaLeads) {
+    // Nivel de un miembro de la manada: parecido al del resto, siempre dentro de la franja de su etapa. La manada manda: el alfa se adapta después a ella.
+    inline int packMemberLevel(const PokemonSpecies& species, int packLevel) {
         const int top = bandTop(species), low = (std::min)(species.minLevel, top);
-        const int level = alphaLeads ? leaderLevel - RandomUtil::integer(1, 2) : leaderLevel + RandomUtil::integer(-2, 1);
-        return (std::clamp)(level, low, top);
+        return (std::clamp)(packLevel + RandomUtil::integer(-2, 1), low, top);
     }
-    // El alfa de una manada: lo más alto que da su etapa.
-    inline int alphaLevel(const PokemonSpecies& species) { return bandTop(species); }
+    // Un nivel siempre dentro de la franja de la especie.
+    inline int clampToBand(const PokemonSpecies& species, int level) {
+        const int top = bandTop(species);
+        return (std::clamp)(level, (std::min)(species.minLevel, top), top);
+    }
 }

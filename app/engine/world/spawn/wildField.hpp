@@ -276,32 +276,40 @@ class WildField {
         return false;
     }
 
-    // Forma evolucionada por nivel de la especie (índice en data.species) o -1.
-    static int evolvedIndex(const GameData& data, const PokemonSpecies& species) {
+    // Forma evolucionada de la especie (índice en data.species) o -1. 'byEvent' dice si evoluciona por un suceso del mundo (cascada, derrota...) y no por nivel:
+    // esas formas pueden verse con cualquier nivel. Las que solo se consiguen con un objeto no cuentan.
+    static int evolvedIndex(const GameData& data, const PokemonSpecies& species, bool& byEvent) {
+        byEvent = false;
         for (const Evolution& e : species.evolutions) {
-            if (e.method != Evolution::Method::LEVEL) continue;
-            for (size_t i = 0; i < data.species.size(); ++i) if (data.species[i].id == e.toId && !data.legendary(data.species[i]) && !PokemonRules::solitary(data.species[i])) return static_cast<int>(i);
+            if (e.method == Evolution::Method::STONE || e.method == Evolution::Method::TRADE) continue;
+            for (size_t i = 0; i < data.species.size(); ++i) if (data.species[i].id == e.toId && !data.legendary(data.species[i]) && !PokemonRules::solitary(data.species[i])) {
+                byEvent = e.method != Evolution::Method::LEVEL;
+                return static_cast<int>(i);
+            }
         }
         return -1;
     }
 
-    // Convierte al pokémon en alfa: a veces es la forma evolucionada de su especie (con un nivel de esa etapa) y, si no, el más alto de la manada. Devuelve su nivel.
-    int promote(CaptureTarget& leader, const GameData& data) {
+    // Convierte al pokémon en alfa. La manada ya existe con sus niveles y es el alfa quien se adapta: queda 1 o 2 niveles por encima del más alto de ella, sin salirse de la franja de
+    // su etapa. A veces es la forma evolucionada, pero solo si ese nivel cae dentro de la franja de la forma evolucionada (o si evoluciona por un suceso del mundo, que no depende
+    // del nivel). 'packTop' es el nivel más alto de la manada (con el líder dentro).
+    void promote(CaptureTarget& leader, const GameData& data, int packTop) {
         const int index = leader.speciesIndex();
         const PokemonSpecies& base = data.species[static_cast<size_t>(index)];
-        int use = index, level = (std::max)(leader.level(), (std::min)(base.minLevel + 2, PokemonRules::bandTop(base)));
-        const int evo = evolvedIndex(data, base);
+        const int want = packTop + RandomUtil::integer(1, 2);
+        int use = index, level = (std::min)(PokemonRules::bandTop(base), want);
+        bool byEvent = false;
+        const int evo = evolvedIndex(data, base, byEvent);
         if (evo >= 0 && RandomUtil::range(0.0f, 1.0f) < EVOLVED_ALPHA_CHANCE) {
             const PokemonSpecies& form = data.species[static_cast<size_t>(evo)];
-            const int low = form.minLevel;
-            const int high = (std::max)(low, (std::min)(PokemonRules::bandTop(form), PokemonRules::bandTop(base) + 2));
-            use = evo;
-            level = RandomUtil::integer(low, high);
-            leader.setMotion(form.floats, form.flies, form.skates, form.glides);
+            if (byEvent || (want >= form.minLevel && want <= PokemonRules::bandTop(form))) {
+                use = evo;
+                level = want;
+                leader.setMotion(form.floats, form.flies, form.skates, form.glides);
+            }
         }
         leader.alpha = true;
         leader.setSpecies(use, data.species[static_cast<size_t>(use)].id, level, leader.shiny());
-        return level;
     }
 
     // Con cierta probabilidad el pokémon recién colocado es el líder de una manada: nacen junto a él otros de su especie (de niveles parecidos) y, a veces, él es el alfa.
@@ -314,16 +322,16 @@ class WildField {
         if (data.legendary(species) || PokemonRules::solitary(species)) return members;
         const bool free = !alphaClaims(at.x, at.y);
         if (RandomUtil::range(0.0f, 1.0f) >= PACK_CHANCE) { // sin manada: a veces, un alfa solitario
-            if (free && RandomUtil::range(0.0f, 1.0f) < SOLO_ALPHA_CHANCE) { leader.packId = ++m_nextPack; promote(leader, data); }
+            if (free && RandomUtil::range(0.0f, 1.0f) < SOLO_ALPHA_CHANCE) { leader.packId = ++m_nextPack; promote(leader, data, leader.level()); }
             return members;
         }
         const int size = RandomUtil::integer(PACK_MIN, PACK_MAX);
         if (size > slack) return members; // 'slack' = huecos libres del chunk descontando los que aún se colocarán (la capacidad no puede crecer: Scene guarda punteros)
         const int pack = ++m_nextPack;
         leader.packId = pack;
-        const int leaderLevel = leader.level();
+        const int packLevel = (std::clamp)(leader.level(), (std::min)(species.minLevel, PokemonRules::bandTop(species)), PokemonRules::bandTop(species));
         const bool alpha = free && RandomUtil::range(0.0f, 1.0f) < ALPHA_CHANCE; // un territorio no admite dos alfas
-        const int reference = alpha ? promote(leader, data) : leaderLevel;
+        int packTop = packLevel;
         for (int i = 1; i < size; ++i) {
             for (int attempt = 0; attempt < 8; ++attempt) {
                 const float angle = RandomUtil::range(0.0f, 6.2831853f), radius = RandomUtil::range(PACK_RADIUS_MIN, PACK_RADIUS_MAX);
@@ -338,7 +346,8 @@ class WildField {
                 }
                 CaptureTarget member;
                 member.place(x, memberY, z, RandomUtil::range(-3.14159265f, 3.14159265f), deep);
-                member.setSpecies(index, species.id, PokemonRules::packMemberLevel(species, reference, alpha), PokemonRules::rollShiny());
+                member.setSpecies(index, species.id, PokemonRules::packMemberLevel(species, packLevel), PokemonRules::rollShiny());
+                packTop = (std::max)(packTop, member.level());
                 member.setSwims(false);
                 member.setMotion(species.floats, species.flies, species.skates, species.glides);
                 member.packId = pack;
@@ -346,6 +355,7 @@ class WildField {
                 break;
             }
         }
+        if (alpha) promote(leader, data, packTop); // el alfa se adapta a la manada ya formada
         return members;
     }
 
