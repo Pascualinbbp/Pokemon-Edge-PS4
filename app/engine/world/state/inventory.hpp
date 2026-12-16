@@ -147,6 +147,8 @@ class Inventory {
     void selectBasic() { if (const int i = basicIndex(); i >= 0) m_selected = i; }
     // Al entrar en el modo captura se elige la primera pokéball que se tenga, sea cual fuera la última usada.
     void selectFirst() { for (int i = 0; i < ballCount(); ++i) if (owned(i)) { m_selected = i; return; } }
+    // Elige la pokéball de ese objeto si se tiene (la captura rápida de un legendario debilitado usa la Honor Ball); si no, la primera que se tenga.
+    void selectItem(int itemId) { for (int i = 0; i < ballCount(); ++i) if (owned(i) && m_slots[static_cast<size_t>(m_balls[static_cast<size_t>(i)].slot)].item->id == itemId) { m_selected = i; return; } selectFirst(); }
 
     // direction: +1 siguiente, -1 anterior (circular), saltando las que no se tienen.
     void cycle(int direction) {

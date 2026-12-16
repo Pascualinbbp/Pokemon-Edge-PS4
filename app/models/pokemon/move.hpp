@@ -32,7 +32,6 @@ struct Move {
     int power = 0;     // 0 = no hace daño
     int accuracy = 0;  // 0 = no falla nunca
     EffectSpec effect;
-    float learnWeight = 10.0f;     // probabilidad relativa de que un pokémon lo intente aprender
     std::vector<int> tags;         // id de move_tag
     std::vector<std::string> tagNames;
     int priority = 0;              // suma de las etiquetas de prioridad
@@ -41,8 +40,6 @@ struct Move {
     Scope scope = Scope::NORMAL;
     bool charges = false;          // etiqueta "Carga": un turno carga y el siguiente golpea
     bool contact = false;          // etiqueta "Contacto"
-    std::vector<int> learnTags;    // si no está vacía, solo lo aprenden los pokémon con alguna de estas etiquetas (sea cual sea su tipo)
 
     bool damaging() const { return kind != MoveClass::Kind::STATUS && power > 0; }
-    bool hasLearnTag(int id) const { return std::find(learnTags.begin(), learnTags.end(), id) != learnTags.end(); }
 };

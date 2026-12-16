@@ -42,6 +42,7 @@ El comportamiento del árbol (colisión, tala, crecimiento) no depende del nivel
 - **Coste:** el pase de sombras en un bosque pasó de 300.000-1.300.000 triángulos por fotograma a unos 80.000-150.000.
 - **Regla única de luz:** hay un solo mapa de sombras y todo lo que existe en el mundo lo alimenta, relieve y galerías incluidos. El suelo tapa la luz como cualquier otro objeto, de modo que las sombras de la superficie no atraviesan el terreno y nada necesita un caso especial.
 - **Luz dominante:** la luz que proyecta sombras es la dominante donde está el jugador. En superficie es el sol o la luna. Bajo tierra (`player.body.underground`) el suelo tapa el sol y la dominante es la lámpara o cristal más cercano. El paso de una a otra es gradual (`m_keyBlend`) y la posición de la lámpara se suaviza para que no haya saltos al cambiar de lámpara.
+- **Orientación de la lámpara:** mira siempre hacia abajo, así que su sombra solo depende de la lámpara y del mundo y no cambia cuando el jugador se mueve; solo cambia al pasar a otra lámpara, con transición gradual.
 - **Plano cercano:** con la lámpara como luz, el plano cercano del mapa se coloca a su altura, así que el techo que queda sobre ella no la tapa.
 - **Estabilidad:** se eliminó la histéresis por oscuridad que alternaba el filtro. Los árboles aplican un sesgo de profundidad extra (`soft`) para evitar el moteado por la malla simplificada.
 

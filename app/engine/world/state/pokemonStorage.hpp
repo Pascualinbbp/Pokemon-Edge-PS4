@@ -286,8 +286,7 @@ class PokemonStorage {
         if (owned->hp >= 0 && hpBefore > 0) owned->hp = hpBefore + (std::max)(0, maxHp(*owned) - maxBefore); // el aumento de PS máximos también sube los actuales
         dexProgress.leveled(owned->speciesId, owned->level);
         const PokemonSpecies* species = m_data->speciesById(owned->speciesId);
-        if (species && !species->learnset.empty()) { for (const int id : learnFromList(*owned, *species, owned->level, true)) m_learnedNow.push_back({ owned->speciesId, id }); }
-        else if (MoveRules::attemptsAt(owned->level)) { const int learned = attemptLearn(*owned); if (learned >= 0) m_learnedNow.push_back({ owned->speciesId, learned }); }
+        if (species) { for (const int id : learnFromList(*owned, *species, owned->level, true)) m_learnedNow.push_back({ owned->speciesId, id }); }
         const Evolution* evolution = species ? species->levelEvolution(owned->level, RandomUtil::range(0.0f, 1.0f), owned->variant) : nullptr;
         if (evolution && m_data->speciesById(evolution->toId)) {
             owned->speciesId = evolution->toId;
@@ -349,22 +348,6 @@ class PokemonStorage {
     }
 
     // --- Movimientos ---
-    // Intenta aprender uno nuevo (al azar entre los que no ha desbloqueado). Lo desbloquea; si tiene hueco lo equipa, si no queda pendiente de decisión.
-    // Devuelve su id (-1 si ya no queda ninguno).
-    int attemptLearn(OwnedPokemon& owned, bool damagingOnly = false) const {
-        const PokemonSpecies* species = m_data->speciesById(owned.speciesId);
-        if (!species) return -1;
-        std::vector<const Move*> options = MoveRules::pool(*m_data, *species, owned.unlocked);
-        if (damagingOnly) { std::vector<const Move*> hits; for (const Move* move : options) if (move->damaging()) hits.push_back(move); if (!hits.empty()) options = hits; }
-        const int id = MoveRules::roll(options);
-        if (id < 0) return -1;
-        owned.unlocked.push_back(id);
-        const int slot = MoveRules::freeSlot(owned.moves);
-        if (slot >= 0) { owned.moves[slot] = id; owned.pp[slot] = -1; }
-        return id;
-    }
-    // Movimientos iniciales de uno recién creado: el primero siempre, y uno más por cada LEARN_EVERY niveles que ya tiene. Los cuatro primeros los lleva
-    // puestos; el resto queda desbloqueado.
     // Aprende de la lista de movimientos de la especie: los de ese nivel (exact) o todos los de nivel igual o inferior que aún no conoce. Devuelve los nuevos.
     std::vector<int> learnFromList(OwnedPokemon& owned, const PokemonSpecies& species, int level, bool exact) const {
         std::vector<std::pair<int, int>> entries;
@@ -392,9 +375,13 @@ class PokemonStorage {
         const PokemonSpecies* species = m_data->speciesById(owned.speciesId);
         if (species && owned.variant < 0) owned.variant = species->variants.empty() ? 0 : RandomUtil::integer(0, static_cast<int>(species->variants.size()) - 1); // Tyrogue: una de sus tres distribuciones al azar
         if (MoveRules::known(owned.moves) > 0 || !owned.unlocked.empty()) return;
-        if (species && !species->learnset.empty()) { startingMoves(owned, *species); if (MoveRules::known(owned.moves) > 0) return; }
-        for (int i = 0, n = 1 + owned.level / MoveRules::LEARN_EVERY; i < n; ++i) {
-            if (attemptLearn(owned, i == 0) < 0) break; // el primero siempre hace daño
+        if (!species) return;
+        startingMoves(owned, *species);
+        if (MoveRules::known(owned.moves) == 0 && !species->learnset.empty()) { // por debajo de su primer movimiento (formas que aparecen a cualquier nivel): conoce el primero de su lista
+            const auto first = std::min_element(species->learnset.begin(), species->learnset.end(), [](const auto& a, const auto& b) { return a.second < b.second; });
+            owned.unlocked.push_back(first->first);
+            owned.moves[0] = first->first;
+            owned.pp[0] = -1;
         }
     }
     int maxPp(const OwnedPokemon& owned, int slot) const { const Move* move = m_data->move(owned.moves[slot]); return move ? move->pp : 0; }

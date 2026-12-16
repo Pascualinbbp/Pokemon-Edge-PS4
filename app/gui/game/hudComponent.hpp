@@ -316,7 +316,7 @@ namespace HudComponent {
                 const float pw = 420.0f, py = top.y + 34.0f;
                 dl->AddRectFilled(ImVec2(screen.x * 0.5f - pw * 0.5f, py), ImVec2(screen.x * 0.5f + pw * 0.5f, py + 62.0f), IM_COL32(18, 40, 32, 235), 8.0f);
                 dl->AddRect(ImVec2(screen.x * 0.5f - pw * 0.5f, py), ImVec2(screen.x * 0.5f + pw * 0.5f, py + 62.0f), IM_COL32(120, 255, 170, 255), 8.0f, 0, 2.0f);
-                centered(dl, ImVec2(screen.x * 0.5f, py + 10.0f), "¡DEBILITADO! Captúralo con una pokéball", 1.0f, IM_COL32(120, 255, 170, 255));
+                centered(dl, ImVec2(screen.x * 0.5f, py + 10.0f), "¡DEBILITADO! Captúralo con la Honor Ball", 1.0f, IM_COL32(120, 255, 170, 255));
                 std::snprintf(text, sizeof(text), "Pokéballs restantes: %d / %d", l.attempts, 10);
                 centered(dl, ImVec2(screen.x * 0.5f, py + 34.0f), text, 0.9f, IM_COL32(235, 240, 245, 255));
             }

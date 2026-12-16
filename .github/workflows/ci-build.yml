@@ -110,12 +110,14 @@ jobs:
           if find assets -name '* *' | grep -q .; then echo "Hay assets con espacios en el nombre."; exit 1; fi
           S=sce_sys/param.sfo
           "$P" sfo_new $S
-          "$P" sfo_setentry $S APP_TYPE --type Integer --maxsize 4 --value 1
+          "$P" sfo_setentry $S APP_TYPE --type Integer --maxsize 4 --value 0
           "$P" sfo_setentry $S APP_VER --type Utf8 --maxsize 8 --value "$APP_VER"
           "$P" sfo_setentry $S ATTRIBUTE --type Integer --maxsize 4 --value 0
           "$P" sfo_setentry $S CATEGORY --type Utf8 --maxsize 4 --value gd
           "$P" sfo_setentry $S CONTENT_ID --type Utf8 --maxsize 48 --value "$CONTENT_ID"
           "$P" sfo_setentry $S DOWNLOAD_DATA_SIZE --type Integer --maxsize 4 --value 0
+          "$P" sfo_setentry $S FORMAT --type Utf8 --maxsize 4 --value obs
+          "$P" sfo_setentry $S PARENTAL_LEVEL --type Integer --maxsize 4 --value 1
           "$P" sfo_setentry $S SYSTEM_VER --type Integer --maxsize 4 --value 0
           "$P" sfo_setentry $S TITLE --type Utf8 --maxsize 128 --value "Pokemon Edge"
           "$P" sfo_setentry $S TITLE_ID --type Utf8 --maxsize 12 --value "$TITLE_ID"
@@ -124,6 +126,10 @@ jobs:
           "$OO_TOOLS/create-gp4" -out pkg.gp4 --content-id="$CONTENT_ID" --files "$FILES"
           "$P" pkg_build pkg.gp4 .
           cp ./*.pkg ../PokemonEdge.pkg
+          echo "---- param.sfo ----"; "$P" sfo_listentries $S
+          echo "---- validación del pkg ----"; "$P" pkg_validate ../PokemonEdge.pkg || true
+          echo "---- entradas del pkg ----"; "$P" pkg_listentries ../PokemonEdge.pkg | head -40 || true
+          ls -la ../PokemonEdge.pkg
 
       - name: 🗂️ Preparar ZIP Final
         run: zip PokemonEdge.zip PokemonEdge.pkg

@@ -3,8 +3,8 @@
 // nombres de punto de entrada. SI SE CAMBIA EL HLSL, HAY QUE CAMBIAR AQUÍ TAMBIÉN (lo vigila tools/check_shaders.py en CI).
 //
 // Cbuffer Object (b0, 40 floats):  WorldViewProj 0, World 16, Tint 32, Fade 36
-// Cbuffer Frame  (b1, 148 floats): InvSky 0, LightViewProj 16, LightDir 32, LightColor 36, AmbientSky 40, AmbientGround 44, SunDir 48,
-//   MoonDir 52, SkyZenith 56, SkyHorizon 60, SkyParams 64, ShadowParams 68, CameraPos 72, Env 76, FogColor 80, LampPos[8] 84, LampColor[8] 116
+// Cbuffer Frame  (b1, 152 floats): InvSky 0, LightViewProj 16, LightDir 32, LightColor 36, AmbientSky 40, AmbientGround 44, SunDir 48,
+//   MoonDir 52, SkyZenith 56, SkyHorizon 60, SkyParams 64, ShadowParams 68, CameraPos 72, Env 76, FogColor 80, LampPos[8] 84, LampColor[8] 116, KeyPos 148
 // Las matrices llegan transpuestas: mul(v, M) = producto escalar de v con cada grupo de 4 floats.
 #include <cmath>
 #include <cstdint>
@@ -19,7 +19,7 @@ namespace SoftShaders {
     namespace Frm {
         constexpr int INV_SKY = 0, LIGHT_VP = 16, LIGHT_DIR = 32, LIGHT_COLOR = 36, AMBIENT_SKY = 40, AMBIENT_GROUND = 44, SUN_DIR = 48, MOON_DIR = 52,
                       SKY_ZENITH = 56, SKY_HORIZON = 60, SKY_PARAMS = 64, SHADOW_PARAMS = 68, CAMERA_POS = 72, ENV = 76, FOG_COLOR = 80, LAMP_POS = 84,
-                      LAMP_COLOR = 116, FLOATS = 148;
+                      LAMP_COLOR = 116, KEY_POS = 148, FLOATS = 152;
     }
     constexpr int MODEL_UV_VARYING = 6; // col.xy dentro de los varying de los objetos iluminados
 
@@ -66,14 +66,29 @@ namespace SoftShaders {
         float lp[4];
         const float off = sp[1] * (1.0f + 3.0f * (1.0f - ndl)); // con luz rasante el desplazamiento por la normal crece
         mulRow(f + Frm::LIGHT_VP, wpos.x + n.x * off, wpos.y + n.y * off, wpos.z + n.z * off, 1.0f, lp);
+        if (lp[3] <= 0.0001f) return 1.0f; // detrás de la luz puntual
+        lp[0] /= lp[3]; lp[1] /= lp[3]; lp[2] /= lp[3]; // proyección en perspectiva (luz puntual); en la direccional w vale 1
         const float u = lp[0] * 0.5f + 0.5f, v = lp[1] * -0.5f + 0.5f;
-        const float depth = lp[2] - sp[2];
+        const float depth = lp[2] - sp[2] * (f[Frm::KEY_POS + 3] > 0.0f ? 6.0f : 1.0f);
         if (u < 0.0f || u > 1.0f || v < 0.0f || v > 1.0f || lp[2] > 1.0f || !e.shadow) return 1.0f;
         float sum = 0.0f;
         for (int y = 0; y <= 1; ++y)
             for (int x = 0; x <= 1; ++x) sum += sampleShadow(*e.shadow, u + (x - 0.5f) * sp[0], v + (y - 0.5f) * sp[0], depth);
         const float edge = maxf(std::fabs(u * 2.0f - 1.0f), std::fabs(v * 2.0f - 1.0f));
         return lerp(sum * 0.25f, 1.0f, smoothstep(0.80f, 1.0f, edge)); // la sombra se funde hacia el borde del mapa
+    }
+
+    // Dirección hacia la luz que proyecta sombras y su fuerza: el sol y la luna son direccionales; una lámpara es puntual y se apaga con la distancia.
+    inline V3 toLight(const Env& e, V3 wpos, float& strength) {
+        const float* f = e.frame;
+        strength = 1.0f;
+        const float reach = f[Frm::KEY_POS + 3];
+        if (reach <= 0.0f) return f3(f, Frm::LIGHT_DIR);
+        const V3 d = V3{ f[Frm::KEY_POS], f[Frm::KEY_POS + 1], f[Frm::KEY_POS + 2] } - wpos;
+        const float dist = length(d);
+        strength = saturate(1.0f - dist / reach);
+        strength *= strength;
+        return d * (1.0f / maxf(dist, 0.001f));
     }
 
     inline V3 applyEnv(const Env& e, V3 color, V3 wpos) {
@@ -124,8 +139,10 @@ namespace SoftShaders {
         const float* f = e.frame; const float* ob = e.object;
         const V3 n = normalize({ in[0], in[1], in[2] });
         const V3 wpos = { in[3], in[4], in[5] };
-        const float diffuse = saturate(dot(n, f3(f, Frm::LIGHT_DIR)));
-        const float lit = diffuse > 0.0f ? shadowFactor(e, wpos, n, diffuse) : 0.0f;
+        float strength;
+        const float ndl = saturate(dot(n, toLight(e, wpos, strength)));
+        const float diffuse = ndl * strength;
+        const float lit = ndl > 0.0f ? shadowFactor(e, wpos, n, ndl) : 0.0f;
         const V3 ambient = lerp(f3(f, Frm::AMBIENT_GROUND), f3(f, Frm::AMBIENT_SKY), n.y * 0.5f + 0.5f);
         const V3 col = { in[6], in[7], in[8] };
         const V3 tint = f3(ob, Obj::TINT);
@@ -145,8 +162,10 @@ namespace SoftShaders {
         }
         const V3 n = normalize({ in[0], in[1], in[2] });
         const V3 wpos = { in[3], in[4], in[5] };
-        const float diffuse = saturate(dot(n, f3(f, Frm::LIGHT_DIR)));
-        const float lit = diffuse > 0.0f ? shadowFactor(e, wpos, n, diffuse) : 0.0f;
+        float strength;
+        const float ndl = saturate(dot(n, toLight(e, wpos, strength)));
+        const float diffuse = ndl * strength;
+        const float lit = ndl > 0.0f ? shadowFactor(e, wpos, n, ndl) : 0.0f;
         const V3 ambient = lerp(f3(f, Frm::AMBIENT_GROUND), f3(f, Frm::AMBIENT_SKY), n.y * 0.5f + 0.5f);
         float t[3] = { 1, 1, 1 };
         if (e.texture) sampleTexture(e, in[6], in[7], t);

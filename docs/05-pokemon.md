@@ -35,7 +35,7 @@ Las franjas las calcula el propio motor al cargar la base de datos (`PokemonSpec
 
 ## Tyrogue
 
-Tyrogue tiene tres variantes de estadísticas (tabla `pokemon_variant`). Al generarse un ejemplar se elige una al azar y se conserva toda la vida del pokémon.
+Tyrogue tiene tres variantes de estadísticas (tabla `pokemon_form`, selección `RANDOM`). Al generarse un ejemplar se elige una al azar y se conserva toda la vida del pokémon.
 
 | Variante | Ataque | Ataque especial | Evoluciona a |
 |---|---|---|---|
@@ -45,7 +45,7 @@ Tyrogue tiene tres variantes de estadísticas (tabla `pokemon_variant`). Al gene
 
 La evolución se decide con la condición de la tabla `evolution`: ataque especial mayor que ataque da Hitmonlee, ataque mayor que ataque especial da Hitmonchan, iguales da Hitmontop. Los tres resultados respetan la regla de totales (560) y su estadística más alta coincide con su papel: Hitmonlee, ataque especial; Hitmonchan, ataque; Hitmontop, ambos iguales.
 
-Cualquier especie puede tener variantes: basta con filas en `pokemon_variant`. Si no tiene, usa las estadísticas de la tabla `pokemon`.
+Cualquier especie puede tener formas: basta con filas en `pokemon_form`. Con `selection = 'RANDOM'` traen estadísticas propias; con `selection = 'PARTNER'` indican el tipo del compañero que la activa y los tipos de la forma (así funciona Rotom: Horno con fuego, Lavado con agua, Frío con hielo, Ventilador con volador y Corte con planta). Si no tiene, usa las estadísticas de la tabla `pokemon`.
 
 ## Movimientos
 

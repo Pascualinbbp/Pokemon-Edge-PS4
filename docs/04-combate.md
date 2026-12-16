@@ -6,7 +6,7 @@
 
 ---
 
-- **Datos:** `move`, `move_class`, `move_tag`, `learn_tag` (ver [Base de datos](20-base-de-datos.md)). Los efectos viven en `effect` (columnas `kind`, `param`, `target`, `amount`, `chance`, `multiplier`): STAT_STAGE, STATUS, HEAL_SELF, RECOIL, DRAIN, PROTECT, CRIT_BOOST, FLINCH, ACCURACY_BOOST. Las habilidades añaden `trigger` (PASSIVE, ON_ENTER, ON_CONTACT, END_TURN) y `priority`.
+- **Datos:** `move`, `move_class`, `move_tag` (ver [Base de datos](20-base-de-datos.md)). Los efectos viven en `effect` (columnas `kind`, `param`, `target`, `amount`, `chance`, `multiplier`): STAT_STAGE, STATUS, HEAL_SELF, RECOIL, DRAIN, PROTECT, CRIT_BOOST, FLINCH, ACCURACY_BOOST. Las habilidades añaden `trigger` (PASSIVE, ON_ENTER, ON_CONTACT, END_TURN) y `priority`.
 - **Aprendizaje:** cada especie tiene una lista fija de movimientos por nivel (tabla `pokemon_move`). Ver [Pokémon](05-pokemon.md#movimientos). Máximo 4 equipados; si no caben, `LearnComponent` pregunta (olvidar uno o no aprenderlo). Se editan desde Pokémon > Movimientos.
 - **Daño (`BattleRules`):** fórmula de la serie con tipo (tabla de tipos), STAB, crítico (1/16, +1 nivel por movimiento, habilidad u objeto), niveles de estadística, quemadura, Vidasfera, precisión/evasión, variación 85-100 %.
 - **Orden:** cambio de pokémon > prioridad (etiquetas) > Garra rápida > velocidad (parálisis x0,5) > azar.

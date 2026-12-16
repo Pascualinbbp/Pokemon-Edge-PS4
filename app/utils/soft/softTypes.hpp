@@ -19,7 +19,7 @@ namespace SoftShaders {
 
     struct Env {
         const float* object = nullptr;   // cbuffer Object (b0): 40 floats
-        const float* frame = nullptr;    // cbuffer Frame (b1): 148 floats
+        const float* frame = nullptr;    // cbuffer Frame (b1): 152 floats
         const SoftTexture* texture = nullptr;
         const SoftDepthMap* shadow = nullptr;
         float lod = 0.0f;

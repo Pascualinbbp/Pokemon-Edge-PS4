@@ -44,18 +44,13 @@ namespace StarterComponent {
 
         if (detail::stage == 1) { // pantalla de elección: solo el sprite de cada inicial que queda en la máquina
             const int count = static_cast<int>(offer.species.size());
-            // La cuadrícula se ajusta para que quepan todos los iniciales; si aun así no caben (muchos), se desplaza con la rueda del ratón.
+            // Todos los iniciales a tamaño completo: se reparten en filas y, si no caben en pantalla, se pasa de fila con la rueda del ratón o con los botones.
             const float availW = screen.x - 120.0f, availH = screen.y - 40.0f - 150.0f - 70.0f;
-            float cell = 150.0f, gap = 22.0f;
-            int perRow = 1, rows = 1;
-            for (; cell >= 66.0f; cell -= 6.0f) {
-                gap = cell * 0.15f;
-                perRow = (std::max)(1, (std::min)(count, static_cast<int>((availW + gap) / (cell + gap))));
-                rows = (count + perRow - 1) / perRow;
-                if (rows * (cell + gap) <= availH) break;
-            }
-            cell = (std::max)(cell, 66.0f);
-            const float radius = cell * 0.41f, listH = (std::min)(rows * (cell + gap), availH), maxScroll = (std::max)(0.0f, rows * (cell + gap) - availH);
+            const float cell = 150.0f, gap = 22.0f;
+            const int perRow = (std::max)(1, (std::min)(count, static_cast<int>((availW + gap) / (cell + gap))));
+            const int rows = (count + perRow - 1) / perRow;
+            const int visibleRows = (std::max)(1, (std::min)(rows, static_cast<int>((availH + gap) / (cell + gap))));
+            const float radius = cell * 0.41f, listH = visibleRows * (cell + gap) - gap, maxScroll = (std::max)(0.0f, rows * (cell + gap) - gap - listH);
             const float w = (std::max)(600.0f, perRow * cell + (perRow - 1) * gap + 80.0f), h = 150.0f + listH + 70.0f;
             const ImVec2 a((screen.x - w) * 0.5f, (std::max)(20.0f, (screen.y - h) * 0.5f)), b(a.x + w, a.y + h);
             GuiCards::panel(dl, a, b);
@@ -76,10 +71,16 @@ namespace StarterComponent {
                 if (picked) dl->AddCircle(centre, radius + 6.0f, IM_COL32(255, 215, 90, 255), 40, 4.0f);
                 ItemIcon::creature(dl, centre, radius, id, picked ? 1.0f : 0.85f, 0.0f, false);
                 const std::string& label = offer.species[static_cast<size_t>(i)]->name;
-                GuiCards::text(dl, ImVec2(centre.x - label.size() * 4.6f * (std::min)(1.0f, cell / 130.0f), topLeft.y + cell - 22.0f), picked ? IM_COL32(255, 215, 90, 255) : IM_COL32(225, 228, 240, 255), label.c_str(), cell >= 110.0f ? 0.95f : 0.75f);
+                GuiCards::text(dl, ImVec2(centre.x - label.size() * 4.6f, topLeft.y + cell - 22.0f), picked ? IM_COL32(255, 215, 90, 255) : IM_COL32(225, 228, 240, 255), label.c_str(), 0.95f);
             }
             dl->PopClipRect();
-            if (maxScroll > 0.0f) GuiCards::text(dl, ImVec2(b.x - 330.0f, a.y + 30.0f), IM_COL32(170, 175, 195, 255), "Rueda del ratón: ver más iniciales", 0.85f);
+            if (maxScroll > 0.0f) {
+                GuiCards::text(dl, ImVec2(b.x - 470.0f, a.y + 30.0f), IM_COL32(170, 175, 195, 255), "Rueda del ratón o botones: ver más", 0.85f);
+                ImGui::SetCursorScreenPos(ImVec2(b.x - 190.0f, a.y + 22.0f));
+                if (GuiCards::button("##starterUp", "SUBIR", ImVec2(76.0f, 34.0f), detail::scroll > 0.0f, IM_COL32(60, 64, 84, 255))) detail::scroll = (std::max)(0.0f, detail::scroll - (cell + gap));
+                ImGui::SetCursorScreenPos(ImVec2(b.x - 106.0f, a.y + 22.0f));
+                if (GuiCards::button("##starterDown", "BAJAR", ImVec2(76.0f, 34.0f), detail::scroll < maxScroll, IM_COL32(60, 64, 84, 255))) detail::scroll = (std::min)(maxScroll, detail::scroll + (cell + gap));
+            }
             const float by = b.y - 56.0f;
             ImGui::SetCursorScreenPos(ImVec2(b.x - 520.0f, by));
             if (GuiCards::button("##starterBack", "VOLVER", ImVec2(170.0f, 40.0f), true, IM_COL32(110, 60, 60, 255))) { detail::reset(); return true; }

@@ -184,8 +184,8 @@ struct ID3D11DeviceContext : ID3D11Object {
         st.vs = m_vs->fn; st.ps = m_ps ? m_ps->fn : nullptr; st.numVarying = m_vs->varying;
         std::memcpy(st.object, m_cb[0]->data.data(), sizeof(st.object));
         if (m_frameSrc != m_cb[1].Get() || m_frameVersion != m_cb[1]->version) {
-            m_frameCopy = std::make_shared<std::vector<float>>(148);
-            std::memcpy(m_frameCopy->data(), m_cb[1]->data.data(), 148 * sizeof(float));
+            m_frameCopy = std::make_shared<std::vector<float>>(152);
+            std::memcpy(m_frameCopy->data(), m_cb[1]->data.data(), 152 * sizeof(float));
             m_frameSrc = m_cb[1].Get(); m_frameVersion = m_cb[1]->version;
         }
         st.frame = m_frameCopy;

@@ -67,7 +67,9 @@ struct PokemonSpecies {
     std::vector<int> abilityPool; // habilidades que puede tener un ejemplar (tabla pokemon_ability); cada uno sale con una sola de ellas
     std::vector<int> types; // uno o dos id de la tabla type
     BaseStats stats;
-    std::vector<BaseStats> variants; // especies con varias distribuciones de estadísticas (Tyrogue): cada ejemplar nace con una al azar; vacío = una sola
+    std::vector<BaseStats> variants; // formas 'RANDOM' de la tabla pokemon_form (Tyrogue): distribuciones de estadísticas; cada ejemplar nace con una al azar; vacío = una sola
+    struct PartnerForm { std::string name; int partnerType = 0; std::vector<int> types; };
+    std::vector<PartnerForm> partnerForms; // formas 'PARTNER' (Rotom): la que adopta en dobles según el tipo de su compañero, con los tipos que tiene en esa forma
     bool itemForm = false;    // solo se obtiene evolucionando con un objeto (piedra): nunca aparece salvaje
     int statCap = 0;          // nivel hasta el que suben sus estadísticas (el de evolución genérico de su etapa); por encima ya no suben. 0 = sin tope
     std::vector<std::pair<int, int>> learnset; // (id de movimiento, nivel) que aprende al subir de nivel; vacío = aprendizaje antiguo al azar
@@ -77,7 +79,6 @@ struct PokemonSpecies {
     int minLevel = 1;         // nivel al aparecer salvaje
     int maxLevel = 1;
     int generationId = -1;    // generación (tabla generation)
-    std::vector<int> learnTags; // etiquetas de aprendizaje (tabla pokemon_learn_tag): movimientos genéricos que puede aprender
     int rarityId = -1;        // rareza (tabla rarity)
     std::vector<Evolution> evolutions; // vacío = no evoluciona
     bool swims = false;       // acuático: solo aparece donde hay agua y se mueve por ella

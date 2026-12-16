@@ -206,7 +206,7 @@ struct Scene {
         if (!hasBalls) aimMode = false;
         m_aiming = (aimMode || input.aimHold) && hasBalls;
         if (m_aiming != m_wasAiming) {
-            if (m_aiming) inventory.selectFirst();
+            if (m_aiming) { if (legend.active && legend.surrendered) inventory.selectItem(LegendFight::HONOR_BALL_ITEM); else inventory.selectFirst(); }
             Logger::logInfo("CAPTURE_MODE", std::string(m_aiming ? "Entra" : "Sale") + " del modo captura | pokéballs con unidades=" + std::to_string(inventory.ownedCount()) + " | elegida=" + (inventory.hasBalls() ? inventory.selectedBall().type.name : std::string("-")));
             m_wasAiming = m_aiming;
         }
@@ -1596,9 +1596,16 @@ struct Scene {
         const int index = WildSpawn::pick(*m_data, spawnContext(target.body.position.x, target.body.position.z, 0, target.deepSlot()));
         if (index < 0) return false;
         target.setSpecies(index, m_data->species[index].id, PokemonRules::rollLevel(m_data->species[index]), PokemonRules::rollShiny());
+        warnIfOutOfBand(m_data->species[index], target.level());
         target.setSwims(m_data->species[index].swims);
         target.setMotion(m_data->species[index].floats, m_data->species[index].flies, m_data->species[index].skates, m_data->species[index].glides);
         return perchOnTree(target, m_data->species[index].name);
+    }
+
+    // Si un salvaje naciera fuera de la franja de nivel de su etapa lo deja escrito en el registro (no debería pasar nunca).
+    static void warnIfOutOfBand(const PokemonSpecies& species, int level) {
+        if (level >= (std::min)(species.minLevel, PokemonRules::bandTop(species)) && level <= PokemonRules::bandTop(species)) return;
+        Logger::logError("SPAWN_NIVEL", species.name + " nivel " + std::to_string(level) + " fuera de su franja " + std::to_string(species.minLevel) + "-" + std::to_string(PokemonRules::bandTop(species)));
     }
 
     // Reglas de colocación respecto a los árboles (ver PerchRules): cuelga, posa, trepa o ronda junto a un árbol cercano.
@@ -3470,7 +3477,10 @@ struct Scene {
         const PokemonSpecies* species = m_data->speciesById(boss->speciesId());
         if (!legend.surrendered && boss->hpFraction() <= LegendFight::SURRENDER_HP + 0.001f) {
             legend.surrendered = true;
-            if (inventory.add(6, 10)) { showNotice(Notice::INFO, "Has derrotado a " + (species ? species->name : std::string("el legendario")) + ": recibes 10 Honor Ball"); }
+            if (inventory.add(LegendFight::HONOR_BALL_ITEM, 10)) { showNotice(Notice::INFO, "Has derrotado a " + (species ? species->name : std::string("el legendario")) + ": recibes 10 Honor Ball"); }
+            aimMode = true; // salta la captura rápida: modo captura activado con la Honor Ball elegida
+            m_wasAiming = true;
+            inventory.selectItem(LegendFight::HONOR_BALL_ITEM);
         }
         const int typeId = species && !species->types.empty() ? species->types.front() : -1;
         legend.update(dt, boss->hpFraction(), typeId, companion.center(), boss->center(), [&](const LegendFight::Zone& zone) {

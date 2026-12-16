@@ -8,6 +8,19 @@
 
 Cada sección describe el cambio respecto a la versión anterior. Los scripts `neon_vNN.sql` se aplican en orden y no se repiten.
 
+## Cambios v84
+
+Este script reúne lo que faltaba de v80 y v81 en bases que no los tenían.
+
+- Cuarta generación (Sinnoh): especies 422 a 486 con evoluciones, habilidades, hábitats y movimientos. Darkrai y Cresselia quedan como casi legendarios usables.
+- Evoluciones de Hoenn (ids 158 a 221), que faltaban: sin ellas cada especie de Hoenn contaba como de una sola etapa y salía entre los niveles 1 y 100. Hábitats y condiciones de Hoenn completados.
+- Iniciales: se marcan Treecko, Torchic, Mudkip, Turtwig, Chimchar y Piplup. En total son 15.
+- Basculegion evoluciona como Primeape (al debilitarse). Musharna, Whimsicott, Eelektross y Chandelure evolucionan por nivel.
+- Las estadísticas base se recalculan por etapa de la cadena (320, 380, 440, 560) y todos los legendarios de todas las generaciones suman 680.
+- Las formas que solo se consiguen con objeto o intercambio no tienen hábitats ni condiciones. Las que evolucionan por nivel o por suceso heredan los de la etapa anterior.
+- Nueva tabla `pokemon_form` (sustituye a `pokemon_variant`) con las formas de Tyrogue y de Rotom.
+- Eliminadas las tablas `learn_tag`, `move_learn_tag` y `pokemon_learn_tag` y las columnas `move.learn_weight`, `pokemon.min_level`, `pokemon.max_level` y `pokemon.stat_level_cap`: el motor ya no las leía.
+
 ## Cambios v83
 
 - Quinta generación (Teselia): especies 487 a 622 (generación 5 en la tabla `generation`), con evoluciones, habilidades, hábitats, condiciones y movimientos por nivel. Los iniciales son Snivy, Tepig y Oshawott. Requiere v76 a v81 aplicadas.

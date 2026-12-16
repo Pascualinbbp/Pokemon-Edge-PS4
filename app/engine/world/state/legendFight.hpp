@@ -20,6 +20,7 @@ class LegendFight {
     static constexpr float ARENA_DISTANCE = 9.0f;    // el legendario aparece a esta distancia de la estatua, hacia el lado contrario al jugador
     static constexpr float ARENA_RADIUS = 20.0f;     // su zona de combate
     static constexpr float END_DISTANCE = 75.0f;     // más lejos que esto del centro de la zona, el combate se da por abandonado
+    static constexpr int HONOR_BALL_ITEM = 6;    // objeto Honor Ball (tabla item): premio por derrotarlo y pokéball que se elige sola al capturarlo
     static constexpr float SURRENDER_HP = 0.005f;    // vida que le queda al debilitarse (la barra aparece vacía): ya no ataca y se puede capturar
     static constexpr int CAPTURE_ATTEMPTS = 10;      // pokéballs que se pueden gastar con el legendario debilitado
     static constexpr float FIRST_ATTACK = 3.0f;      // segundos hasta el primer ataque

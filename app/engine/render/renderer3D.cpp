@@ -108,6 +108,7 @@ namespace {
             float4 FogColor;
             float4 LampPos[8];   // xyz = posición, w = alcance
             float4 LampColor[8];
+            float4 KeyPos;       // xyz = posición de la luz que proyecta sombras, w = su alcance (0 = luz direccional: sol o luna)
         }
         Texture2D ShadowMap : register(t0);
         SamplerComparisonState ShadowSampler : register(s0);
@@ -130,8 +131,10 @@ namespace {
         // 'ndl' = coseno entre la normal y la luz: con luz rasante el desplazamiento por la normal crece (si no, rayas y goteo de luz en el suelo y los troncos).
         float Shadow(float3 wpos, float3 n, float ndl, float soft) {
             float4 lp = mul(float4(wpos + n * ShadowParams.y * (1.0f + 3.0f * (1.0f - ndl)), 1.0f), LightViewProj);
+            if (lp.w <= 0.0001f) return 1.0f; // detrás de la luz puntual
+            lp.xyz /= lp.w; // proyección en perspectiva (luz puntual); en la direccional w vale 1
             float2 uv = lp.xy * float2(0.5f, -0.5f) + 0.5f;
-            float depth = lp.z - ShadowParams.z - soft * 0.0012f; // 'soft' (árboles): su sombra sale de una malla simplificada, así que la propia copa debe ignorarla
+            float depth = lp.z - ShadowParams.z * (KeyPos.w > 0.0f ? 6.0f : 1.0f) - soft * 0.0012f; // 'soft' (árboles): su sombra sale de una malla simplificada, así que la propia copa debe ignorarla
             if (uv.x < 0.0f || uv.x > 1.0f || uv.y < 0.0f || uv.y > 1.0f || lp.z > 1.0f) return 1.0f; // fuera del volumen de sombras: iluminado
             float2 edge = abs(uv * 2.0f - 1.0f);
             float edgeFade = smoothstep(0.80f, 1.0f, max(edge.x, edge.y)); // la sombra se funde hacia el borde del mapa en vez de cortarse de golpe
@@ -142,6 +145,18 @@ namespace {
                 }
             }
             return lerp(sum * 0.25f, 1.0f, edgeFade);
+        }
+
+        // Luz que proyecta sombras en un punto: dirección hacia la luz y fuerza. El sol y la luna son direccionales; una lámpara es una luz puntual
+        // (la dirección sale de la propia lámpara hacia el punto, no de dónde esté el jugador) y se apaga con la distancia.
+        float3 ToLight(float3 wpos, out float strength) {
+            strength = 1.0f;
+            if (KeyPos.w <= 0.0f) return LightDir.xyz;
+            float3 d = KeyPos.xyz - wpos;
+            float dist = length(d);
+            strength = saturate(1.0f - dist / KeyPos.w);
+            strength *= strength;
+            return d / max(dist, 0.001f);
         }
 
         // Niebla (o agua turbia bajo la superficie) y oscuridad de cuevas: solo se ve lo que queda cerca de la luz del jugador.
@@ -166,9 +181,11 @@ namespace {
 
         float4 PS(PS_IN input) : SV_Target {
             float3 n = normalize(input.nrm);
-            float diffuse = saturate(dot(n, LightDir.xyz));
+            float strength;
+            float ndl = saturate(dot(n, ToLight(input.wpos, strength)));
+            float diffuse = ndl * strength;
             float lit = 0.0f;
-            if (diffuse > 0.0f) lit = Shadow(input.wpos, n, diffuse, 0.0f);
+            if (ndl > 0.0f) lit = Shadow(input.wpos, n, ndl, 0.0f);
             float3 ambient = lerp(AmbientGround.rgb, AmbientSky.rgb, n.y * 0.5f + 0.5f);
             // El alfa del vértice indica cuánto se tiñe (1 = todo, 0 = conserva su color); el alfa del tinte es el brillo propio.
             float3 albedo = lerp(input.col.rgb, input.col.rgb * Tint.rgb, input.col.a);
@@ -186,9 +203,11 @@ namespace {
                 clip(Fade.y > 0.5f ? t - Fade.x : Fade.x - t);
             }
             float3 n = normalize(input.nrm);
-            float diffuse = saturate(dot(n, LightDir.xyz));
+            float strength;
+            float ndl = saturate(dot(n, ToLight(input.wpos, strength)));
+            float diffuse = ndl * strength;
             float lit = 0.0f;
-            if (diffuse > 0.0f) lit = Shadow(input.wpos, n, diffuse, Fade.z);
+            if (ndl > 0.0f) lit = Shadow(input.wpos, n, ndl, Fade.z);
             float3 ambient = lerp(AmbientGround.rgb, AmbientSky.rgb, n.y * 0.5f + 0.5f);
             float3 tex = ModelTexture.Sample(ModelSampler, input.col.xy).rgb;
             float redness = saturate((tex.r - max(tex.g, tex.b)) * 3.0f) * input.col.z;
@@ -1075,7 +1094,7 @@ void Renderer3D::init(ID3D11Device* device) {
     m_draws.reserve(256);
 }
 
-XMMATRIX Renderer3D::lightViewProj(const XMFLOAT3& lightDir, const XMFLOAT3& focus, const XMFLOAT3* lightPos) {
+XMMATRIX Renderer3D::lightViewProj(const XMFLOAT3& lightDir, const XMFLOAT3& focus) {
     const XMVECTOR toLight = XMVector3Normalize(XMLoadFloat3(&lightDir));
     const XMMATRIX view = XMMatrixLookAtLH(XMVectorScale(toLight, kLightDistance), XMVectorZero(), g_XMIdentityR1);
     // El centro del volumen de sombras, en el espacio de la luz, salta de texel en texel: las sombras no tiemblan al moverse.
@@ -1083,14 +1102,16 @@ XMMATRIX Renderer3D::lightViewProj(const XMFLOAT3& lightDir, const XMFLOAT3& foc
     XMStoreFloat3(&f, XMVector3TransformCoord(XMLoadFloat3(&focus), view));
     const float texel = 2.0f * kShadowHalfExtent / static_cast<float>(kShadowMapSize);
     const float cx = std::floor(f.x / texel + 0.5f) * texel, cy = std::floor(f.y / texel + 0.5f) * texel;
-    float nearZ = f.z - kLightDepth * 0.5f;
-    if (lightPos) { // luz puntual aproximada: lo que queda más cerca de la luz que ella misma (el techo sobre la lámpara) no puede taparla
-        XMFLOAT3 p;
-        XMStoreFloat3(&p, XMVector3TransformCoord(XMLoadFloat3(lightPos), view));
-        nearZ = (std::max)(nearZ, p.z);
-    }
     return view * XMMatrixOrthographicOffCenterLH(cx - kShadowHalfExtent, cx + kShadowHalfExtent, cy - kShadowHalfExtent, cy + kShadowHalfExtent,
-                                                  nearZ, f.z + kLightDepth * 0.5f);
+                                                  f.z - kLightDepth * 0.5f, f.z + kLightDepth * 0.5f);
+}
+
+// Luz puntual (lámpara o cristal): proyección en perspectiva desde su propia posición. La dirección a la que mira solo decide qué zona cubre el mapa y se
+// redondea a pasos de 10 grados, así que moverse no mueve las sombras: cada punto del mundo recibe siempre la misma sombra de esa lámpara.
+XMMATRIX Renderer3D::lampViewProj(const XMFLOAT3& lampPos, float reach) {
+    // La lámpara mira siempre hacia abajo: la sombra solo depende de la lámpara y del mundo, nunca de dónde esté el jugador.
+    const XMMATRIX view = XMMatrixLookToLH(XMLoadFloat3(&lampPos), XMVectorSet(0.0f, -1.0f, 0.0f, 0.0f), g_XMIdentityR2);
+    return view * XMMatrixPerspectiveFovLH(2.1f, 1.0f, 0.8f, reach * 1.2f);
 }
 
 void Renderer3D::add(const Mesh& mesh, CXMMATRIX world, const XMFLOAT4& tint, bool castsShadow, DrawKind kind, ID3D11ShaderResourceView* texture) {
@@ -2470,6 +2491,10 @@ void Renderer3D::drawAll(ID3D11DeviceContext* context, CXMMATRIX viewProj, bool 
     for (const Draw& draw : m_draws) {
         if (draw.kind == DrawKind::GLOW) continue;
         if (shadowPass ? !draw.castsShadow : !draw.visible) continue;
+        if (shadowPass && m_shadowSkip.w > 0.0f && draw.sphere.w >= 0.0f && draw.sphere.w < 3.0f) { // el cristal o la lámpara que da la luz no se tapa a sí mismo
+            const float ex = draw.sphere.x - m_shadowSkip.x, ey = draw.sphere.y - m_shadowSkip.y, ez = draw.sphere.z - m_shadowSkip.z;
+            if (ex * ex + ey * ey + ez * ez < (draw.sphere.w + 0.4f) * (draw.sphere.w + 0.4f)) continue;
+        }
         if (draw.sphere.w >= 0.0f && !frustum.sees({ draw.sphere.x, draw.sphere.y, draw.sphere.z }, draw.sphere.w)) { ++m_cullCount; continue; }
         if (!shadowPass) {
             if (draw.kind != bound) {
@@ -2586,7 +2611,7 @@ void Renderer3D::drawShadowTerrain(ID3D11DeviceContext* context, CXMMATRIX light
     drawChunks(context, m_cave, lightViewProj, range);
 }
 
-void Renderer3D::updateFrame(ID3D11DeviceContext* context, const DayCycle::Lighting& light, CXMMATRIX view, CXMMATRIX lightViewProj, const Environment& env) {
+void Renderer3D::updateFrame(ID3D11DeviceContext* context, const DayCycle::Lighting& light, CXMMATRIX view, CXMMATRIX lightViewProj, const Environment& env, const XMFLOAT4& keyPos) {
     XMMATRIX viewRotation = view;
     viewRotation.r[3] = g_XMIdentityR3; // el cielo no se mueve con la posición de la cámara
     const XMMATRIX inverse = XMMatrixInverse(nullptr, viewRotation * XMLoadFloat4x4(&m_proj));
@@ -2614,6 +2639,7 @@ void Renderer3D::updateFrame(ID3D11DeviceContext* context, const DayCycle::Light
         fc.lampPos[i] = used ? XMFLOAT4{ m_lamps[i].position.x, m_lamps[i].position.y, m_lamps[i].position.z, m_lamps[i].reach } : XMFLOAT4{ 0.0f, 0.0f, 0.0f, 0.0f };
         fc.lampColor[i] = used ? XMFLOAT4{ m_lamps[i].color.x, m_lamps[i].color.y, m_lamps[i].color.z, m_lamps[i].aura ? 1.0f : 0.0f } : XMFLOAT4{ 0.0f, 0.0f, 0.0f, 0.0f };
     }
+    fc.keyPos = keyPos;
     context->UpdateSubresource(m_frameBuffer.Get(), 0, nullptr, &fc, 0, 0);
 }
 
@@ -2681,41 +2707,67 @@ void Renderer3D::render(ID3D11DeviceContext* context, const Scene& scene, int wi
     const auto perfCollected = PerfClock::now();
     m_drawCount = m_triCount = m_cullCount = 0;
 
-    // Una sola regla de luz para todo el mundo: la luz que proyecta sombras es la dominante donde está el jugador. Arriba es el sol (o la luna); bajo tierra el suelo
-    // tapa el sol y la dominante es la lámpara o cristal más cercano. Todo lo que hay en el mundo (relieve incluido) tapa esa luz, así que nada de la superficie
-    // atraviesa el suelo y cada cueva tiene las sombras de sus propias luces. El cambio de una a otra es gradual.
-    const Lamp* key = nullptr;
-    for (const Lamp& lamp : m_lamps) if (!lamp.aura) { key = &lamp; break; }
-    const float keyGoal = (m_inCave && key) ? 1.0f : 0.0f;
-    m_keyBlend += (keyGoal - m_keyBlend) * 0.10f;
-    if (key) {
-        if (m_keyBlend < 0.02f) m_keyPos = key->position;
-        else m_keyPos = { m_keyPos.x + (key->position.x - m_keyPos.x) * 0.15f, m_keyPos.y + (key->position.y - m_keyPos.y) * 0.15f, m_keyPos.z + (key->position.z - m_keyPos.z) * 0.15f };
+    // Una sola regla de luz para todo el mundo: hay un único mapa de sombras y lo dibuja la luz dominante, con todo lo que hay en el mundo (relieve incluido) como
+    // obstáculo. Arriba domina el sol (o la luna), que es direccional; el suelo lo tapa, así que bajo tierra no llega y nada de la superficie atraviesa el suelo.
+    // Bajo tierra domina una lámpara o cristal, que es una luz puntual de verdad: su sombra sale de su posición, no de donde esté el jugador. Al pasar de una luz a
+    // otra la primera se apaga y la segunda se enciende (unos instantes), sin mezclar mapas.
+    const Lamp* want = nullptr;
+    if (m_inCave) {
+        const Lamp* nearest = nullptr;
+        const Lamp* current = nullptr;
+        for (const Lamp& lamp : m_lamps) {
+            if (lamp.aura) continue;
+            if (!nearest) nearest = &lamp;
+            if (m_keyValid && std::fabs(lamp.position.x - m_keyPos.x) + std::fabs(lamp.position.y - m_keyPos.y) + std::fabs(lamp.position.z - m_keyPos.z) < 0.05f) current = &lamp;
+        }
+        want = nearest;
+        if (current && nearest && current->distance <= nearest->distance * 1.3f + 1.5f) want = current; // no cambia de lámpara por una diferencia pequeña
     }
-    XMFLOAT3 keyDir = { 0.0f, 1.0f, 0.0f };
-    if (m_keyBlend > 0.001f) {
-        float dx = m_keyPos.x - env.focus.x, dy = m_keyPos.y - env.focus.y, dz = m_keyPos.z - env.focus.z;
-        const float flat = (std::max)(0.01f, std::sqrt(dx * dx + dz * dz));
-        dy = (std::max)(dy, flat * 0.45f); // nunca rasante: la sombra caería a kilómetros
-        const float length = std::sqrt(dx * dx + dy * dy + dz * dz);
-        keyDir = { dx / length, dy / length, dz / length };
-        const float k = m_keyBlend;
-        const XMFLOAT3 sun = light.lightDir;
-        XMFLOAT3 d = { sun.x + (keyDir.x - sun.x) * k, sun.y + (keyDir.y - sun.y) * k, sun.z + (keyDir.z - sun.z) * k };
-        const float dl = (std::max)(0.001f, std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z));
-        light.lightDir = { d.x / dl, d.y / dl, d.z / dl };
-        light.lightColor = { light.lightColor.x + (0.60f - light.lightColor.x) * k, light.lightColor.y + (0.56f - light.lightColor.y) * k, light.lightColor.z + (0.50f - light.lightColor.z) * k };
+    constexpr float kLevelStep = 0.12f;
+    if (want) {
+        const bool same = m_keyValid && std::fabs(want->position.x - m_keyPos.x) + std::fabs(want->position.y - m_keyPos.y) + std::fabs(want->position.z - m_keyPos.z) < 0.05f;
+        if (!m_keyValid) { m_keyPos = want->position; m_keyValid = true; }
+        if (!same) {
+            m_lampLevel -= kLevelStep;
+            if (m_lampLevel <= 0.0f) { m_lampLevel = 0.0f; m_keyPos = want->position; }
+        } else if (m_sunLevel > 0.0f) m_sunLevel -= kLevelStep;
+        else m_lampLevel += kLevelStep;
+        if (m_keyPos.x == want->position.x && m_keyPos.y == want->position.y && m_keyPos.z == want->position.z) { m_keyReach = want->reach; m_keyColor = want->color; }
+    } else if (m_lampLevel > 0.0f) m_lampLevel -= kLevelStep;
+    else m_sunLevel += kLevelStep;
+    m_sunLevel = (std::clamp)(m_sunLevel, 0.0f, 1.0f);
+    m_lampLevel = (std::clamp)(m_lampLevel, 0.0f, 1.0f);
+    m_caveBlend += ((want ? 1.0f : 0.0f) - m_caveBlend) * 0.10f;
+    const bool lampMode = m_keyValid && (m_lampLevel > 0.0f || (want && m_sunLevel <= 0.0f));
+    XMFLOAT4 keyPos = { 0.0f, 0.0f, 0.0f, 0.0f };
+    m_shadowSkip = { 0.0f, 0.0f, 0.0f, -1.0f };
+    XMMATRIX lightMatrix;
+    {
+        const float k = m_caveBlend;
         light.ambientSky = { light.ambientSky.x + (0.34f - light.ambientSky.x) * k, light.ambientSky.y + (0.33f - light.ambientSky.y) * k, light.ambientSky.z + (0.31f - light.ambientSky.z) * k };
         light.ambientGround = { light.ambientGround.x + (0.20f - light.ambientGround.x) * k, light.ambientGround.y + (0.19f - light.ambientGround.y) * k, light.ambientGround.z + (0.18f - light.ambientGround.z) * k };
     }
-    const XMMATRIX lightMatrix = (m_keyBlend > 0.5f) ? lightViewProj(light.lightDir, env.focus, &m_keyPos) : lightViewProj(light.lightDir, env.focus);
+    if (lampMode) {
+        keyPos = { m_keyPos.x, m_keyPos.y, m_keyPos.z, (std::max)(m_keyReach, 4.0f) };
+        m_shadowSkip = { m_keyPos.x, m_keyPos.y, m_keyPos.z, 1.0f };
+        const float lamp = m_lampLevel;
+        const float cr = 0.5f + 0.5f * (std::min)(1.0f, m_keyColor.x), cg = 0.5f + 0.5f * (std::min)(1.0f, m_keyColor.y), cb = 0.5f + 0.5f * (std::min)(1.0f, m_keyColor.z);
+        light.lightColor = { 0.95f * cr * lamp, 0.90f * cg * lamp, 0.80f * cb * lamp };
+        float dx = m_keyPos.x - env.focus.x, dy = m_keyPos.y - env.focus.y, dz = m_keyPos.z - env.focus.z; // solo para el reflejo del agua
+        const float length = (std::max)(0.01f, std::sqrt(dx * dx + dy * dy + dz * dz));
+        light.lightDir = { dx / length, (std::max)(dy / length, 0.3f), dz / length };
+        lightMatrix = lampViewProj(m_keyPos, keyPos.w);
+    } else {
+        light.lightColor = { light.lightColor.x * m_sunLevel, light.lightColor.y * m_sunLevel, light.lightColor.z * m_sunLevel };
+        lightMatrix = lightViewProj(light.lightDir, env.focus);
+    }
     if (m_glow > 0.01f) { // la luz del pokémon con Bioluminiscencia (el acompañante) entra en las lámparas del shader
         const XMFLOAT3 glowAt = scene.companionLightPoint();
         m_lamps.insert(m_lamps.begin(), Lamp{ { glowAt.x, glowAt.y, glowAt.z }, 30.0f, { 1.00f * m_glow, 0.93f * m_glow, 0.80f * m_glow }, 0.0f, true });
         if (m_lamps.size() > static_cast<size_t>(kLamps)) m_lamps.resize(kLamps);
     }
     CrashUtil::stage("dibujo: constantes");
-    updateFrame(context, light, view, lightMatrix, env);
+    updateFrame(context, light, view, lightMatrix, env, keyPos);
 
     ID3D11Buffer* buffers[2] = { m_objectBuffer.Get(), m_frameBuffer.Get() };
     context->VSSetConstantBuffers(0, 2, buffers);

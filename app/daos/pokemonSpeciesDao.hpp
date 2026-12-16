@@ -23,8 +23,6 @@ class PokemonSpeciesDao {
             entry.stats = { DaoRow::integer(row, "hp"), DaoRow::integer(row, "attack"), DaoRow::integer(row, "sp_attack"),
                             DaoRow::integer(row, "defense"), DaoRow::integer(row, "sp_defense"), DaoRow::integer(row, "speed") };
             entry.catchRate = DaoRow::integer(row, "catch_rate");
-            entry.minLevel = DaoRow::integer(row, "min_level");
-            entry.maxLevel = DaoRow::integer(row, "max_level");
             entry.swims = DaoRow::integer(row, "swims") != 0;
             entry.floats = DaoRow::integer(row, "floats") != 0;
             entry.flies = DaoRow::integer(row, "flies") != 0;
@@ -33,7 +31,6 @@ class PokemonSpeciesDao {
             entry.breathesWater = DaoRow::integer(row, "breathes_water") != 0;
             entry.glows = DaoRow::integer(row, "glows") != 0;
             entry.starter = DaoRow::integer(row, "starter") != 0;
-            entry.statCap = DaoRow::integer(row, "stat_level_cap");
             species.push_back(std::move(entry));
         }
         if (species.empty()) Logger::logError("POKEMON_DAO", "La tabla pokemon no existe o está vacía (falta aplicar testing/sql/pokemon.sql).");
@@ -97,6 +94,9 @@ class PokemonSpeciesDao {
             (e.method == Evolution::Method::STONE || e.method == Evolution::Method::TRADE ? byItem : byOther)[static_cast<size_t>(indexOf[static_cast<size_t>(e.toId)])] = 1;
         }
         for (size_t i = 0; i < n; ++i) species[i].itemForm = byItem[i] && !byOther[i];
+        int single = 0, two = 0, three = 0, noEvolution = 0;
+        for (size_t i = 0; i < n; ++i) { const int l = (std::min)(last[static_cast<size_t>(root[i])], 2); (l == 0 ? single : l == 1 ? two : three) += 1; if (l == 0 && species[i].evolutions.empty()) ++noEvolution; }
+        Logger::logInfo("POKEMON_DAO", "Etapas evolutivas: " + std::to_string(single) + " especies sin evolución (franja 1-100), " + std::to_string(two) + " de dos etapas, " + std::to_string(three) + " de tres");
     }
 
     static void loadEvolutions(std::vector<PokemonSpecies>& species) {
@@ -111,13 +111,25 @@ class PokemonSpeciesDao {
         }
     }
 
-    // Distribuciones de estadísticas alternativas (tabla pokemon_variant): cada ejemplar nace con una al azar.
+    // Formas únicas de una especie (tabla pokemon_form). 'RANDOM': otra distribución de estadísticas con la que nace un ejemplar al azar (Tyrogue).
+    // 'PARTNER': forma que adopta según el tipo de su compañero en dobles, con sus tipos (Rotom).
     static void loadVariants(std::vector<PokemonSpecies>& species) {
-        for (const auto& row : SqliteUtil::executeSelect("SELECT pokemon_id, hp, attack, sp_attack, defense, sp_defense, speed FROM pokemon_variant ORDER BY pokemon_id, variant;")) {
+        for (const auto& row : SqliteUtil::executeSelect("SELECT pokemon_id, name, selection, COALESCE(partner_type_id, 0) AS partner_type_id, COALESCE(type1_id, 0) AS type1_id, COALESCE(type2_id, 0) AS type2_id, "
+                                                         "COALESCE(hp, 0) AS hp, COALESCE(attack, 0) AS attack, COALESCE(sp_attack, 0) AS sp_attack, COALESCE(defense, 0) AS defense, COALESCE(sp_defense, 0) AS sp_defense, COALESCE(speed, 0) AS speed "
+                                                         "FROM pokemon_form ORDER BY pokemon_id, form;")) {
             for (PokemonSpecies& entry : species) {
                 if (entry.id != DaoRow::integer(row, "pokemon_id")) continue;
-                entry.variants.push_back({ DaoRow::integer(row, "hp"), DaoRow::integer(row, "attack"), DaoRow::integer(row, "sp_attack"),
-                                           DaoRow::integer(row, "defense"), DaoRow::integer(row, "sp_defense"), DaoRow::integer(row, "speed") });
+                if (DaoRow::text(row, "selection") == "PARTNER") {
+                    PokemonSpecies::PartnerForm form;
+                    form.name = DaoRow::text(row, "name");
+                    form.partnerType = DaoRow::integer(row, "partner_type_id");
+                    if (DaoRow::integer(row, "type1_id") > 0) form.types.push_back(DaoRow::integer(row, "type1_id"));
+                    if (DaoRow::integer(row, "type2_id") > 0) form.types.push_back(DaoRow::integer(row, "type2_id"));
+                    entry.partnerForms.push_back(std::move(form));
+                } else {
+                    entry.variants.push_back({ DaoRow::integer(row, "hp"), DaoRow::integer(row, "attack"), DaoRow::integer(row, "sp_attack"),
+                                               DaoRow::integer(row, "defense"), DaoRow::integer(row, "sp_defense"), DaoRow::integer(row, "speed") });
+                }
                 break;
             }
         }
@@ -175,5 +187,5 @@ class PokemonSpeciesDao {
 
     static constexpr const char* SELECT_POKEMON =
         "SELECT id, name, description, skill_id, skill_level, type1_id, type2_id, "
-        "hp, attack, sp_attack, defense, sp_defense, speed, catch_rate, min_level, max_level, generation_id, rarity_id, starter, swims, floats, flies, skates, glides, breathes_water, glows, stat_level_cap FROM pokemon ORDER BY id;";
+        "hp, attack, sp_attack, defense, sp_defense, speed, catch_rate, generation_id, rarity_id, starter, swims, floats, flies, skates, glides, breathes_water, glows FROM pokemon ORDER BY id;";
 };

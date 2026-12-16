@@ -374,13 +374,11 @@ class Battle {
                 if (base) f.types = base->types; // sin compañero que case, vuelve a su forma normal
                 const int ally = slotOf(sideOf(slot), 1 - posOf(slot));
                 if (!inField(ally)) return true;
-                static constexpr int ELECTRIC = 5;
-                struct Form { int partnerType; const char* label; };
-                static constexpr Form FORMS[] = { { 2, "Horno" }, { 3, "Lavadora" }, { 6, "Nevera" }, { 10, "Ventilador" }, { 4, "Corte" } };
-                for (const Form& form : FORMS) {
+                if (!base) return true;
+                for (const PokemonSpecies::PartnerForm& form : base->partnerForms) { // formas de la tabla pokemon_form
                     if (std::find(cur(ally).types.begin(), cur(ally).types.end(), form.partnerType) == cur(ally).types.end()) continue;
-                    f.types = { ELECTRIC, form.partnerType };
-                    say(f.name + " adopta la forma " + form.label + ".");
+                    if (!form.types.empty()) f.types = form.types;
+                    say(f.name + " adopta la forma " + form.name + ".");
                     break;
                 }
                 return true;
