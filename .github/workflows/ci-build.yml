@@ -99,7 +99,7 @@ jobs:
       - name: 📦 Empaquetar PokemonEdge.pkg (assets/, base de datos y version.json van como ficheros dentro del .pkg)
         run: |
           TC="$OO_PS4_TOOLCHAIN"; P="$OO_TOOLS/pkgtool/PkgTool.Core"
-          TITLE_ID=PKEDG0001; CONTENT_ID=IV0000-PKEDG0001_00-POKEMONEDGE00000
+          TITLE_ID=PKED00001; CONTENT_ID=IV0000-PKED00001_00-POKEMONEDGE00000
           APP_VER=01.00 # versión del paquete para la PS4 (la del juego va en version.json): un 00.00 hace que GoldHEN rechace la instalación
           cd pkg
           mkdir -p sce_sys/about sce_module data

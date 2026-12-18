@@ -8,6 +8,11 @@
 
 Cada sección describe el cambio respecto a la versión anterior. Los scripts `neon_vNN.sql` se aplican en orden y no se repiten.
 
+## Cambios v85
+
+- Riolu se suma a Pichu y Eevee en `starter_fallback`: la máquina de iniciales ofrece los tres cuando ya no queda ninguno.
+- Huevos pokémon: categoría `Huevos` (id 12), seis efectos `EGG` (ids 201 a 206, con la rareza en `amount`) y seis objetos (ids 42 a 47). Salen en los cofres (tabla `reward`) y el ajuste `egg.meters_per_rarity` fija los metros por rareza.
+
 ## Cambios v84
 
 Este script reúne lo que faltaba de v80 y v81 en bases que no los tenían.

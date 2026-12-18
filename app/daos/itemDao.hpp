@@ -43,6 +43,7 @@ class ItemDao {
                    DaoRow::integer(row, "buy_price"), DaoRow::integer(row, "sell_price"), DaoRow::integer(row, "gift_every"),
                    DaoRow::text(row, "gift_reward_id").empty() ? -1 : DaoRow::integer(row, "gift_reward_id") };
         if (kind == "CAPTURE") item.category = ItemCategory::POKEBALL;
+        else if (kind == "EGG") { item.category = ItemCategory::EGG; item.typeId = DaoRow::integer(row, "amount"); } // el efecto guarda en 'amount' el id de la rareza del huevo
         else if (kind == "EVOLVE") { item.category = ItemCategory::STONE; item.typeId = DaoRow::integer(row, "type_id"); }
         else if (const HeldItem::Effect* held = heldEffect(kind)) {
             item.category = ItemCategory::HELD;

@@ -174,8 +174,12 @@ En la ficha, bajo los EVs, aparecen los botones de Vitamina, Chapa plata y Chapa
 - El compañero sigue al jugador, que se mueve para esquivar las zonas.
 - Los movimientos del compañero se eligen en un menú de cuatro. La rueda del ratón (L1/R1 en mando) cambia el movimiento elegido y el clic (R2) lo lanza; el resaltado se queda en el movimiento elegido. Las teclas 1 a 4 siguen cambiando de pokémon. Hay una pausa mínima entre movimientos.
 - Los de estado levantan un escudo breve; los de daño tienen enfriamiento propio.
-- Mientras el legendario tenga vida las pokéballs rebotan. Al derrotarlo se entregan 10 Honor Ball; el legendario se queda en el sitio sin barra de vida, deja de atacar y se puede capturar, con un máximo de 10 pokéballs. Un aviso fijo muestra cuántas quedan. Si escapa de todas, se marcha. Capturado, no se une al equipo: se registra en la Pokédex y el laboratorio lo agradece con un aviso.
+- Mientras el legendario tenga vida las pokéballs rebotan. Al derrotarlo se entregan 10 Honor Ball; el legendario se queda en el sitio sin barra de vida, deja de atacar y se puede capturar con la captura rápida de siempre (la misma ayuda "Capturar" del pokémon debilitado y de la pesca), que aquí lanza la Honor Ball y no caduca. Hay un máximo de 10 pokéballs y un aviso fijo muestra cuántas quedan. Si escapa de todas, se marcha. Capturado, no se une al equipo: se registra en la Pokédex y el laboratorio lo agradece con un aviso.
 
 ---
 
 Anterior: [Controles](02-controles.md)  |  [Índice](../README.md)  |  Siguiente: [Combate y movimientos](04-combate.md)
+
+## Huevos pokémon
+
+Hay un huevo por cada rareza capturable (común, poco común, raro, muy raro, épico y excepcional; el legendario no tiene). Se encuentran en los cofres: los más raros, en los mejores. Con un huevo en la mochila, cada metro andado cuenta para su eclosión; se incuba el de menor rareza que se tenga. Cada punto de rareza pide 250 metros (ajuste `egg.meters_per_rarity`): un huevo común, 250 m; uno excepcional, 1500 m. Al eclosionar sale un pokémon de nivel 1 de esa rareza que sea la primera etapa de su línea. Va al equipo o, si está lleno, al PC. Los metros andados se guardan con la partida.

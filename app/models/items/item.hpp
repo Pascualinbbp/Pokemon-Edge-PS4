@@ -2,7 +2,7 @@
 #include <string>
 
 // Comportamiento de un objeto en el código; sale del efecto de su fila en item (o de ser material / herramienta).
-enum class ItemCategory { UNKNOWN, POKEBALL, MATERIAL, STONE, TOOL, TRAINING, HELD };
+enum class ItemCategory { UNKNOWN, POKEBALL, MATERIAL, STONE, TOOL, TRAINING, HELD, EGG }; // EGG: huevo pokémon (type_id = id de la rareza)
 
 // ¿Su ref_id apunta a la tabla material? (solo los materiales)
 inline bool usesMaterialTable(ItemCategory category) { return category == ItemCategory::MATERIAL; }

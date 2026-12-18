@@ -187,6 +187,26 @@ namespace ItemIcon {
         }
     }
 
+    // Huevo pokémon: óvalo crema con manchas del color de su rareza (1 común ... 6 excepcional).
+    inline void egg(ImDrawList* dl, const ImVec2& c, float r, int rarityId, float alpha = 1.0f) {
+        static constexpr ImU32 SPOTS[] = { IM_COL32(150, 150, 150, 255), IM_COL32(90, 190, 90, 255), IM_COL32(70, 140, 230, 255), IM_COL32(170, 90, 220, 255), IM_COL32(240, 170, 50, 255), IM_COL32(230, 70, 90, 255) };
+        const auto fade = [&](ImU32 color) { return (color & 0x00FFFFFFu) | (static_cast<ImU32>(((color >> 24) & 0xFF) * alpha) << 24); };
+        constexpr int N = 28;
+        ImVec2 points[N];
+        for (int i = 0; i < N; ++i) {
+            const float a = 6.2831853f * static_cast<float>(i) / static_cast<float>(N);
+            const float s = std::sin(a), k = std::cos(a);
+            const float narrow = s < 0.0f ? 0.80f : 1.0f; // más estrecho por arriba
+            points[i] = ImVec2(c.x + k * r * 0.62f * narrow, c.y + s * r * 0.82f);
+        }
+        dl->AddConvexPolyFilled(points, N, fade(IM_COL32(245, 235, 205, 255)));
+        dl->AddPolyline(points, N, fade(IM_COL32(120, 100, 70, 255)), ImDrawFlags_Closed, 1.5f);
+        const ImU32 spot = fade(SPOTS[(std::clamp)(rarityId, 1, 6) - 1]);
+        dl->AddCircleFilled(ImVec2(c.x - r * 0.18f, c.y - r * 0.08f), r * 0.13f, spot);
+        dl->AddCircleFilled(ImVec2(c.x + r * 0.20f, c.y + r * 0.22f), r * 0.10f, spot);
+        dl->AddCircleFilled(ImVec2(c.x - r * 0.05f, c.y + r * 0.38f), r * 0.08f, spot);
+    }
+
     // 'count': unidades que se tienen; en las herramientas es su nivel (elige el sprite).
     inline void item(ImDrawList* dl, const ImVec2& c, float r, const Item& item, const GameData& data, float alpha = 1.0f, int count = 1) {
         switch (item.category) {
@@ -196,6 +216,7 @@ namespace ItemIcon {
             case ItemCategory::STONE:    stone(dl, c, r, item, alpha); break;
             case ItemCategory::TOOL:     tool(dl, c, r, item, count, alpha); break;
             case ItemCategory::TRAINING: if (const TrainingItem* type = data.training(item.refId)) training(dl, c, r, *type, alpha); break;
+            case ItemCategory::EGG:      egg(dl, c, r, item.typeId, alpha); break;
             default: break;
         }
     }
@@ -209,6 +230,7 @@ namespace ItemIcon {
             case ItemCategory::TOOL:     return IM_COL32(120, 76, 190, 255);
             case ItemCategory::TRAINING: return IM_COL32(40, 150, 120, 255);
             case ItemCategory::HELD:     return IM_COL32(200, 150, 40, 255);
+            case ItemCategory::EGG:      return IM_COL32(150, 110, 70, 255);
             default:                     return IM_COL32(90, 90, 100, 255);
         }
     }

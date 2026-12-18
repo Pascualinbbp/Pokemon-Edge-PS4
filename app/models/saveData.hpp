@@ -50,6 +50,7 @@ struct SaveData {
     std::vector<std::string> dexSeen;   // Pokédex: especies vistas y capturadas (por nombre)
     std::vector<std::string> dexCaught;
     std::vector<std::string> dexProgress; // logros por especie y recompensas reclamadas (DexProgress::store)
+    float eggMeters = 0.0f;           // metros andados hacia la eclosión del huevo que se incuba
     int autoReleaseRank = 0;          // potencial mínimo que conserva la máquina de investigación (índice de IvRules::RANKS)
 };
 

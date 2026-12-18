@@ -12,7 +12,7 @@
 // La máquina de iniciales del punto de partida: una plataforma redonda con una cúpula de cristal y una starterball por cada inicial (especies con starter en la base
 // de datos), colocadas sin tocarse (la disposición se calcula sola según cuántas haya). Entrenadores distintos van llegando, cogen una al azar, se marchan y desaparecen,
 // hasta que el jugador habla con el Profesor Oak: entonces dejan de venir y Oak deja elegir entre las que quedan. Si ya no queda ninguna, el jugador llega tarde: Oak
-// cuenta que dejó dos pokéballs de emergencia (tabla starter_fallback: Pichu y Eevee) en un compartimento secreto, que se abre en el centro de la máquina.
+// cuenta que dejó tres pokéballs de emergencia (tabla starter_fallback: Pichu, Eevee y Riolu) en un compartimento secreto, que se abre en el centro de la máquina.
 // La máquina muestra solo SHOWN starterballs representativas (habrá muchos iniciales y no cabrían); el resto sigue en 'balls' y se ofrece al hablar con Oak.
 // Los entrenadores (varios a la vez si hace falta) existen en el mundo como cualquier pokémon salvaje: se cargan al entrar en el rango del jugador (LOAD_RANGE) y se descargan al salir de él
 // (UNLOAD_RANGE). Entran por el borde del rango, CAMINAN hasta la máquina, cogen una y se marchan caminando, girando y rodeando el terreno, intentando salir del rango del jugador. El contador de

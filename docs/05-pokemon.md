@@ -58,6 +58,8 @@ Cada especie tiene una lista fija de movimientos por nivel en `pokemon_move (pok
 
 ## Quinta generación
 
+Si ya no quedan iniciales, la máquina del inicio abre un compartimento con los alternativos de la tabla `starter_fallback`: Pichu, Eevee y Riolu.
+
 Teselia se añade con la generación 5 (especies 487 a 622). Los iniciales son Snivy, Tepig y Oshawott. Los legendarios (Tornadus, Thundurus, Landorus, Enamorus, Reshiram, Zekrom, Kyurem y Genesect) siguen la regla de los legendarios: solo se combaten en la estatua. Karrablast y Shelmet evolucionan por intercambio (método `TRADE`), que todavía no está disponible.
 
 ## Cuarta generación

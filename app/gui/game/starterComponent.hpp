@@ -27,7 +27,7 @@ namespace StarterComponent {
         inline std::vector<std::string> lines(const Scene::StarterOffer& offer) {
             if (offer.late) return {
                 "¡Vaya, has llegado tarde! Otros entrenadores han venido a recoger a su pokémon inicial antes que tú y ya no queda ninguno en la máquina.",
-                "Pero no te preocupes: para situaciones como esta guardé dos pokéballs de emergencia en un compartimento secreto de la máquina. ¡Mira, ya se está abriendo! Usa la máquina y elige una de ellas." };
+                "Pero no te preocupes: para situaciones como esta guardé tres pokéballs de emergencia en un compartimento secreto de la máquina. ¡Mira, ya se está abriendo! Usa la máquina y elige una de ellas." };
             if (offer.taken > 0) return { std::string(offer.taken == 1 ? "Ha venido un entrenador" : "Han venido " + std::to_string(offer.taken) + " entrenadores") + " a recoger su inicial, pero todavía quedan algunos. Usa la máquina y elige al que será tu compañero." };
             return { "¡Aquí están los pokémon iniciales! Usa la máquina y elige al que será tu compañero." };
         }

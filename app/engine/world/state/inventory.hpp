@@ -43,6 +43,18 @@ class Inventory {
         return false;
     }
 
+    // Gasta unidades de un objeto. false (y no gasta nada) si no hay tantas.
+    bool take(int itemId, int quantity) {
+        for (Slot& slot : m_slots) {
+            if (slot.item->id == itemId) {
+                if (slot.count < quantity) return false;
+                slot.count -= quantity;
+                return true;
+            }
+        }
+        return false;
+    }
+
     int count(int itemId) const {
         for (const Slot& slot : m_slots) if (slot.item->id == itemId) return slot.count;
         return 0;
@@ -144,6 +156,7 @@ class Inventory {
         for (int i = 0; i < ballCount(); ++i) if (owned(i) && (best < 0 || m_balls[i].type->id < m_balls[best].type->id)) best = i;
         return best;
     }
+    int indexOfItem(int itemId) const { for (int i = 0; i < ballCount(); ++i) if (owned(i) && m_slots[static_cast<size_t>(m_balls[static_cast<size_t>(i)].slot)].item->id == itemId) return i; return -1; }
     void selectBasic() { if (const int i = basicIndex(); i >= 0) m_selected = i; }
     // Al entrar en el modo captura se elige la primera pokéball que se tenga, sea cual fuera la última usada.
     void selectFirst() { for (int i = 0; i < ballCount(); ++i) if (owned(i)) { m_selected = i; return; } }

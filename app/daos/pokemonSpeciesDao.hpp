@@ -94,6 +94,21 @@ class PokemonSpeciesDao {
             (e.method == Evolution::Method::STONE || e.method == Evolution::Method::TRADE ? byItem : byOther)[static_cast<size_t>(indexOf[static_cast<size_t>(e.toId)])] = 1;
         }
         for (size_t i = 0; i < n; ++i) species[i].itemForm = byItem[i] && !byOther[i];
+        {   // Comprobación: la franja de cada especie debe ser la de su etapa y las de una misma línea no pueden solaparse.
+            int wrong = 0;
+            for (size_t i = 0; i < n; ++i) {
+                const PokemonSpecies& s = species[i];
+                const int l = (std::min)(last[static_cast<size_t>(root[i])], 2), d = (std::min)(depth[i], l);
+                if (s.minLevel > s.maxLevel || s.statCap != stageCap(d, l) || s.maxLevel != stageCap(d, l)) { ++wrong; Logger::logError("POKEMON_DAO", "Franja de nivel incorrecta en " + s.name); }
+            }
+            for (const PokemonSpecies& s : species) {
+                if (s.evolutions.empty() || s.name != "Torchic") continue;
+                std::string line = "Franjas de ejemplo (Torchic y su línea):";
+                for (const PokemonSpecies& t : species) if (t.name == "Torchic" || t.name == "Combusken" || t.name == "Blaziken") line += " " + t.name + " " + std::to_string(t.minLevel) + "-" + std::to_string(t.maxLevel) + ";";
+                Logger::logInfo("POKEMON_DAO", line);
+            }
+            if (wrong == 0) Logger::logInfo("POKEMON_DAO", "Franjas de nivel comprobadas: todas las especies cumplen la regla de su etapa");
+        }
         int single = 0, two = 0, three = 0, noEvolution = 0;
         for (size_t i = 0; i < n; ++i) { const int l = (std::min)(last[static_cast<size_t>(root[i])], 2); (l == 0 ? single : l == 1 ? two : three) += 1; if (l == 0 && species[i].evolutions.empty()) ++noEvolution; }
         Logger::logInfo("POKEMON_DAO", "Etapas evolutivas: " + std::to_string(single) + " especies sin evolución (franja 1-100), " + std::to_string(two) + " de dos etapas, " + std::to_string(three) + " de tres");

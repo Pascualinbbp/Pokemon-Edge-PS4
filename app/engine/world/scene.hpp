@@ -24,6 +24,7 @@
 #include "rules/companionRules.hpp"
 #include "rules/damageRules.hpp"
 #include "rules/deathRules.hpp"
+#include "rules/eggRules.hpp"
 #include "entities/captureTarget.hpp"
 #include "rules/rewardRules.hpp"
 #include "rules/shopRules.hpp"
@@ -151,6 +152,7 @@ struct Scene {
     Notice notice = Notice::NONE;
     float noticeTime = 0.0f;
     float throwCooldown = 0.0f;
+    float eggMeters = 0.0f;   // metros andados hacia la eclosión del huevo que se incuba (se guarda con la partida)
     bool aimMode = false;     // modo lanzamiento activado con el clic derecho
     CaptureTarget* lockedTarget = nullptr; // objetivo al que está fijada la cámara (nullptr = ninguno)
 
@@ -336,6 +338,7 @@ struct Scene {
         updateFootprints(dt);
         updateStrikes(dt);
         updateWeakTimer(dt);
+        updateEggs();
         updateInteraction();
         m_holdClock = (std::max)(0.0f, m_holdClock - dt);
         const bool hold = input.interactHeld && m_interaction.kind == Interaction::NODE && m_holdClock <= 0.0f; // mantener sigue trabajando el recurso
@@ -502,7 +505,7 @@ struct Scene {
             s.missingPos = m_missingPos;
         }
         s.interactPos = interactionAnchor();
-        s.interactTime = ia.kind == Interaction::WEAKENED ? (std::max)(1.0f - m_weakAge / CompanionRules::WEAK_PROMPT_TIME, 0.0f) : -1.0f;
+        s.interactTime = ia.kind == Interaction::WEAKENED && !(m_weak && m_weak->boss) ? (std::max)(1.0f - m_weakAge / CompanionRules::WEAK_PROMPT_TIME, 0.0f) : -1.0f;
         s.interactOnScreen = ia.kind == Interaction::WEAKENED; // el aviso de capturar al debilitado va fijo en la pantalla del jugador
         fillLocation(s);
         fillWorldState(s);
@@ -1688,9 +1691,10 @@ struct Scene {
     void captureHooked() { captureDirect(wild.hooked()); }
 
     // Lanza la pokéball seleccionada directamente a un pokémon (el enganchado o el debilitado por el acompañante).
-    // Siempre con la pokéball básica, sea cual sea la elegida en la rueda.
+    // Siempre con la pokéball básica (la Honor Ball si es un legendario), sea cual sea la elegida en la rueda.
     void captureDirect(const CaptureTarget& wildTarget) {
-        const int basic = inventory.basicIndex();
+        int basic = wildTarget.boss ? inventory.indexOfItem(LegendFight::HONOR_BALL_ITEM) : -1; // la captura rápida del legendario usa la Honor Ball
+        if (basic < 0) basic = inventory.basicIndex();
         if (basic < 0) {
             return;
         }
@@ -2187,7 +2191,35 @@ struct Scene {
     void updateWeakTimer(float dt) {
         const CaptureTarget* now = weakenedTarget();
         if (now != m_weakSeen) { m_weakSeen = now; m_weakAge = 0.0f; m_weakExpired = false; }
-        else if (now && (m_weakAge += dt) >= CompanionRules::WEAK_PROMPT_TIME) m_weakExpired = true;
+        else if (now && !now->boss && (m_weakAge += dt) >= CompanionRules::WEAK_PROMPT_TIME) m_weakExpired = true;
+    }
+
+    // Los huevos eclosionan al andar: se cuentan los metros recorridos (sin saltos de teletransporte) mientras se lleve alguno.
+    void updateEggs() {
+        const DirectX::XMFLOAT3& p = player.body.position;
+        if (m_eggHasLast) {
+            const float dx = p.x - m_eggLast.x, dz = p.z - m_eggLast.z, step = std::sqrt(dx * dx + dz * dz);
+            if (step <= EggRules::MAX_STEP) eggMeters += step;
+        }
+        m_eggLast = p;
+        m_eggHasLast = true;
+        const Item* egg = EggRules::incubating(*m_data, inventory);
+        if (!egg) { eggMeters = 0.0f; return; }
+        if (eggMeters < EggRules::hatchMeters(*m_data, egg->typeId)) return;
+        eggMeters = 0.0f;
+        const PokemonSpecies* species = EggRules::hatch(*m_data, egg->typeId);
+        if (!species || !inventory.take(egg->id, 1)) return;
+        OwnedPokemon owned;
+        owned.speciesId = species->id;
+        owned.level = 1;
+        owned.ballId = -1;
+        owned.shiny = RandomUtil::roll(PokemonRules::STARTER_SHINY_CHANCE);
+        owned.ivCaps = IvRules::rollCaps();
+        owned.nature = m_data->randomNatureId();
+        bool sentToPc = false;
+        const bool stored = storage.add(owned, sentToPc);
+        storage.dexProgress.captured(species->id, owned.shiny, 1);
+        showNotice(Notice::INFO, "¡Ha eclosionado un huevo! " + std::string(owned.shiny ? "* " : "") + species->name + (!stored ? " (sin espacio)" : sentToPc ? " (enviado al PC)" : ""));
     }
 
     void updateInteraction() {
@@ -2349,6 +2381,10 @@ struct Scene {
     // En modo captura, el salvaje más cercano que el acompañante ha dejado debilitado (con la vida en o bajo CAPTURE_STOP_HP) y que se
     // puede capturar ya: aparece la ayuda de interacción "Capturar" sobre él (nunca en los pokémon de un entrenador).
     const CaptureTarget* weakenedTarget() const {
+        if (legend.active && legend.surrendered) { // el legendario derrotado se captura con la misma captura rápida, y el aviso no caduca
+            const CaptureTarget* boss = wild.foe();
+            return boss && boss->boss && wild.foeActive() && Geometry::within(boss->body.position, player.body.position, LegendFight::END_DISTANCE) ? boss : nullptr;
+        }
         if (storage.mode != CompanionRules::Mode::CAPTURE || !storage.active() || fishing.active() || m_aiming) return nullptr;
         return nearestWild(CompanionRules::WEAK_REACH, [&](const CaptureTarget& target) { return !isTrainerFoe(&target) && target.hpFraction() <= CompanionRules::CAPTURE_STOP_HP; }); // el pokémon de un entrenador no se captura
     }
@@ -3478,9 +3514,6 @@ struct Scene {
         if (!legend.surrendered && boss->hpFraction() <= LegendFight::SURRENDER_HP + 0.001f) {
             legend.surrendered = true;
             if (inventory.add(LegendFight::HONOR_BALL_ITEM, 10)) { showNotice(Notice::INFO, "Has derrotado a " + (species ? species->name : std::string("el legendario")) + ": recibes 10 Honor Ball"); }
-            aimMode = true; // salta la captura rápida: modo captura activado con la Honor Ball elegida
-            m_wasAiming = true;
-            inventory.selectItem(LegendFight::HONOR_BALL_ITEM);
         }
         const int typeId = species && !species->types.empty() ? species->types.front() : -1;
         legend.update(dt, boss->hpFraction(), typeId, companion.center(), boss->center(), [&](const LegendFight::Zone& zone) {
@@ -3746,6 +3779,8 @@ struct Scene {
     bool m_concealed = false;              // el jugador está oculto entre matorrales: los pokémon no lo han detectado (sigilo)
     const CaptureTarget* m_weakSeen = nullptr;
     float m_weakAge = 0.0f;
+    DirectX::XMFLOAT3 m_eggLast = { 0.0f, 0.0f, 0.0f }; // dónde estaba el jugador el fotograma anterior (para contar lo que anda con un huevo)
+    bool m_eggHasLast = false;
     bool m_weakExpired = false;
     float m_fruitTimer = 6.0f;
     int m_fruitId = 0;

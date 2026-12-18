@@ -12,7 +12,7 @@ Los datos de juego viven en **Neon (PostgreSQL)**. En cada compilación, GitHub 
 
 | Tabla | Columnas | Para qué |
 |---|---|---|
-| `effect` | `id`, `name`, `kind`, `type_id`, `multiplier`, `shiny_multiplier`, `hp_below`, `amount`, `color` | Efecto de una habilidad o de un objeto. `kind`: `TYPE_BOOST`, `FLOAT`, `WATER_BREATHING`, `CAPTURE`, `CAPTURE_EXCLUSIVE`, `HEAL`, `HEAL_PERCENT` (`amount` = % de los PS máximos; la Max poción usa 100), `REVIVE`, `LEVEL`, `IV` (vitamina: sube `amount` puntos de IV), `IV_CAP` (chapa plateada: tope de un IV a 31), `IV_MAX` (chapa dorada: todos los topes a 31), `EVOLVE`. Un efecto lo pueden usar varias habilidades u objetos |
+| `effect` | `id`, `name`, `kind`, `type_id`, `multiplier`, `shiny_multiplier`, `hp_below`, `amount`, `color` | Efecto de una habilidad o de un objeto. `kind`: `TYPE_BOOST`, `FLOAT`, `WATER_BREATHING`, `CAPTURE`, `CAPTURE_EXCLUSIVE`, `HEAL`, `HEAL_PERCENT` (`amount` = % de los PS máximos; la Max poción usa 100), `REVIVE`, `LEVEL`, `IV` (vitamina: sube `amount` puntos de IV), `IV_CAP` (chapa plateada: tope de un IV a 31), `IV_MAX` (chapa dorada: todos los topes a 31), `EVOLVE`, `EGG` (huevo: `amount` = id de la rareza). Un efecto lo pueden usar varias habilidades u objetos |
 | `ability` | `id`, `name`, `description`, `effect_id` | Habilidades de los pokémon |
 | `rarity` | `id`, `name`, `spawn_weight`, `xp_multiplier` | Rareza de pokémon y cofres (probabilidad de aparecer y experiencia) |
 | `category` | `id`, `name` | Pestaña de la mochila (objetos, materiales y herramientas) |
