@@ -130,11 +130,18 @@ class PokemonSpeciesDao {
     // 'PARTNER': forma que adopta según el tipo de su compañero en dobles, con sus tipos (Rotom).
     static void loadVariants(std::vector<PokemonSpecies>& species) {
         for (const auto& row : SqliteUtil::executeSelect("SELECT pokemon_id, name, selection, COALESCE(partner_type_id, 0) AS partner_type_id, COALESCE(type1_id, 0) AS type1_id, COALESCE(type2_id, 0) AS type2_id, "
-                                                         "COALESCE(hp, 0) AS hp, COALESCE(attack, 0) AS attack, COALESCE(sp_attack, 0) AS sp_attack, COALESCE(defense, 0) AS defense, COALESCE(sp_defense, 0) AS sp_defense, COALESCE(speed, 0) AS speed "
+                                                         "COALESCE(ability_id, 0) AS ability_id, COALESCE(hp, 0) AS hp, COALESCE(attack, 0) AS attack, COALESCE(sp_attack, 0) AS sp_attack, COALESCE(defense, 0) AS defense, COALESCE(sp_defense, 0) AS sp_defense, COALESCE(speed, 0) AS speed "
                                                          "FROM pokemon_form ORDER BY pokemon_id, form;")) {
             for (PokemonSpecies& entry : species) {
                 if (entry.id != DaoRow::integer(row, "pokemon_id")) continue;
-                if (DaoRow::text(row, "selection") == "PARTNER") {
+                if (DaoRow::text(row, "selection") == "MEGA") {
+                    entry.hasMega = true;
+                    if (DaoRow::integer(row, "type1_id") > 0) entry.mega.types.push_back(DaoRow::integer(row, "type1_id"));
+                    if (DaoRow::integer(row, "type2_id") > 0) entry.mega.types.push_back(DaoRow::integer(row, "type2_id"));
+                    entry.mega.abilityId = DaoRow::integer(row, "ability_id") > 0 ? DaoRow::integer(row, "ability_id") : -1;
+                    entry.mega.stats = { DaoRow::integer(row, "hp"), DaoRow::integer(row, "attack"), DaoRow::integer(row, "sp_attack"),
+                                         DaoRow::integer(row, "defense"), DaoRow::integer(row, "sp_defense"), DaoRow::integer(row, "speed") };
+                } else if (DaoRow::text(row, "selection") == "PARTNER") {
                     PokemonSpecies::PartnerForm form;
                     form.name = DaoRow::text(row, "name");
                     form.partnerType = DaoRow::integer(row, "partner_type_id");

@@ -54,6 +54,7 @@ namespace BattleComponent {
             int step = 0;                                               // (dobles) a qué hueco del jugador se le está dando la orden
             std::vector<Battle::Action> picked;                         // órdenes ya elegidas este turno
             int pendingMove = -1;                                       // movimiento elegido que espera objetivo
+            bool wantMega = false, wantTera = false;                    // megaevolucionar / teracristalizar con la próxima orden de movimiento
             // Aviso visual del mensaje en curso: sube/baja una estadística o se activa una habilidad.
             int fxSide = -1, fxKind = 0, fxAmount = 0;
             std::string fxText;
@@ -367,7 +368,10 @@ namespace BattleComponent {
             bool committed = false; // tras dar una orden el combate puede haber cambiado (rivales caídos, huecos vacíos): se deja de dibujar este fotograma
             const auto commit = [&](const Battle::Action& action) {
                 committed = true;
-                s.picked.push_back(action);
+                Battle::Action given = action;
+                if (given.kind == Battle::Action::Kind::MOVE) { given.mega = s.wantMega && battle->canMega(slot); given.tera = s.wantTera && battle->canTera(slot); }
+                s.wantMega = s.wantTera = false;
+                s.picked.push_back(given);
                 ++s.step;
                 s.menu = Menu::MAIN;
                 s.pendingMove = -1;
@@ -412,6 +416,19 @@ namespace BattleComponent {
                     }
                 }
                 bool infoClicked = false;
+                { // megaevolución y teracristalización: se marcan aquí y se aplican con el movimiento que se elija
+                    const float bw = 96.0f, bh = 30.0f;
+                    float bx = menuLeft - bw - 16.0f;
+                    if (battle->canMega(slot)) {
+                        ImGui::SetCursorScreenPos(ImVec2(bx, top));
+                        if (GuiCards::button("##mega", s.wantMega ? "MEGA: SÍ" : "MEGA", ImVec2(bw, bh), true, s.wantMega ? IM_COL32(220, 150, 40, 255) : IM_COL32(110, 80, 150, 255))) s.wantMega = !s.wantMega;
+                        bx -= bw + 8.0f;
+                    }
+                    if (battle->canTera(slot)) {
+                        ImGui::SetCursorScreenPos(ImVec2(bx, top));
+                        if (GuiCards::button("##tera", s.wantTera ? "TERA: SÍ" : "TERA", ImVec2(bw, bh), true, s.wantTera ? IM_COL32(60, 190, 200, 255) : IM_COL32(60, 110, 140, 255))) s.wantTera = !s.wantTera;
+                    }
+                }
                 for (int i = 0; i < MoveRules::MAX_KNOWN && !struggle && !committed; ++i) {
                     const float x = menuLeft, y = top + static_cast<float>(i) * (h + gap);
                     const Move* move = data.move(me.moves[i]);

@@ -8,6 +8,14 @@
 
 Cada sección describe el cambio respecto a la versión anterior. Los scripts `neon_vNN.sql` se aplican en orden y no se repiten.
 
+## Cambios v86
+
+- Generaciones 6 a 9 (Kalos, Alola, Galar y Paldea): 267 especies nuevas (ids 623 a 1006; Gimmighoul es el 999 y Gholdengo el 1000) y 12 iniciales nuevos.
+- Formas regionales como especies propias (ids 882 a 944, nombre "Base de Región"): cada línea evolutiva regional evoluciona solo dentro de su región.
+- Megaevoluciones: `pokemon_form` admite la selección `MEGA` y tiene la columna `ability_id`; hay 82 especies con mega. La suma de estadísticas no cambia: se reparte hacia el ataque físico o el especial.
+- Objetos equipables nuevos: Piedra de megaevolución (id 48, efecto `HOLD_MEGA_STONE`) y 19 teracristales (ids 49 a 67, efecto `HOLD_TERA` con el tipo en `amount`). Salen en los cofres de nivel 3 y 4.
+- Ajustes nuevos: `egg.incubator_seconds_per_rarity`, `starter.npc_pick_min_seconds`, `starter.npc_pick_max_seconds` y `mega.min_friendship`. Eliminados los ajustes sin uso `egg.meters_per_rarity`, `starter.npc_pick_interval_seconds` y `starter.npc_first_pick_seconds`.
+
 ## Cambios v85
 
 - Riolu se suma a Pichu y Eevee en `starter_fallback`: la máquina de iniciales ofrece los tres cuando ya no queda ninguno.

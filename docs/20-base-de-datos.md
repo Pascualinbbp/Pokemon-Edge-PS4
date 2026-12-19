@@ -26,7 +26,7 @@ Los datos de juego viven en **Neon (PostgreSQL)**. En cada compilación, GitHub 
 | `move_class` | `id`, `name` | Clase de movimiento: Físico, Especial, Estado (1:n con `move`) |
 | `move_tag` | `id`, `name`, `priority` | Etiquetas de movimiento (Contacto, Puño, Suelo, Sonido, Mordisco, Prioridad +1/+4, y de alcance: Todos los demás, Ambos rivales, Cualquier objetivo). La prioridad de un movimiento es la suma de sus etiquetas |
 | `move_tag_link` | `move_id`, `tag_id` | n:m movimiento–etiqueta |
-| `pokemon_form` | `pokemon_id`, `form`, `name`, `selection`, `partner_type_id`, `type1_id`, `type2_id`, `hp`..`speed` | Formas de una misma especie. `RANDOM`: se elige al generar el ejemplar y trae sus propias estadísticas (Tyrogue). `PARTNER`: la habilidad Cambio de Forma la adopta según el tipo del compañero en combates dobles (Rotom) |
+| `pokemon_form` | `pokemon_id`, `form`, `name`, `selection`, `partner_type_id`, `type1_id`, `type2_id`, `hp`..`speed` | Formas de una misma especie. `RANDOM`: se elige al generar el ejemplar y trae sus propias estadísticas (Tyrogue). `MEGA`: megaevolución de combate (tipos, habilidad en `ability_id` y estadísticas con la misma suma). `PARTNER`: la habilidad Cambio de Forma la adopta según el tipo del compañero en combates dobles (Rotom) |
 | `chest` | `id`, `name`, `rarity_id`, `reward_id` | Cofres |
 | `dex_milestone` | `id`, `kind`, `threshold`, `species_id`, `description`, `progress`, `reward_id` | Hitos de la Pokédex (la experiencia que dan está en `reward`) |
 | `generation` | `id`, `name`, `region` | Generación de cada pokémon |

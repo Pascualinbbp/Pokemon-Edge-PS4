@@ -59,7 +59,7 @@ class SaveManager {
         j["pokemon"]["dexCaught"] = data.dexCaught;
         j["pokemon"]["dexProgress"] = data.dexProgress;
         j["pokemon"]["autoReleaseRank"] = data.autoReleaseRank;
-        j["pokemon"]["eggMeters"] = data.eggMeters;
+        j["pokemon"]["incubating"] = data.incubating;
         j["pokemon"]["active"] = data.activeIndex;
         j["player"]["level"] = data.playerLevel;
         j["player"]["xp"] = data.playerXp;
@@ -103,7 +103,7 @@ class SaveManager {
         data.dexCaught = JsonUtil::find<std::vector<std::string>>(j, { "pokemon", "dexCaught" }).value_or(std::vector<std::string>{});
         data.dexProgress = JsonUtil::find<std::vector<std::string>>(j, { "pokemon", "dexProgress" }).value_or(std::vector<std::string>{});
         data.autoReleaseRank = JsonUtil::find<int>(j, { "pokemon", "autoReleaseRank" }).value_or(0);
-        data.eggMeters = JsonUtil::find<float>(j, { "pokemon", "eggMeters" }).value_or(0.0f);
+        data.incubating = JsonUtil::find<std::vector<std::string>>(j, { "pokemon", "incubating" }).value_or(std::vector<std::string>{});
         data.activeIndex = JsonUtil::find<int>(j, { "pokemon", "active" }).value_or(0);
         data.playerLevel = JsonUtil::find<int>(j, { "player", "level" }).value_or(1);
         data.playerXp = JsonUtil::find<int>(j, { "player", "xp" }).value_or(0);

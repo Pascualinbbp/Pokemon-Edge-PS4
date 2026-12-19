@@ -1264,6 +1264,7 @@ void Renderer3D::collect(const Scene& scene) {
     addFootprints(scene);
     addMachine();
     addStatue(scene);
+    addIncubator(scene);
     addLegendZones(scene);
     addPortal(scene.gate, { 0.35f, 0.80f, 1.0f });
     addPortal(scene.farmGate, { 0.45f, 1.0f, 0.55f });
@@ -2025,13 +2026,15 @@ void Renderer3D::addStarterMachine(const Scene& scene) {
         add(m_cube, XMMatrixScaling(0.7f, 0.22f, 0.05f) * XMMatrixRotationY(a) * XMMatrixTranslation(std::sin(a) * (deckR + 0.01f), 0.62f, std::cos(a) * (deckR + 0.01f)) * place, { 0.35f, 0.75f, 1.0f, 1.0f });
     }
 
-    // compartimento secreto del centro: dos tapas que se deslizan y dejan ver el hueco
-    const XMFLOAT2 hatch = machine.hatchHalf();
+    // compartimento secreto del centro: compuerta circular con una tapa en forma de iris que se cierra sobre sí misma al abrirse y deja ver el hueco
+    const float hatch = machine.hatchRadius();
     const float opening = machine.refilled ? (std::min)(1.0f, machine.emerge * 3.0f) : 0.0f; // se abre en el primer tercio; luego suben las pokéballs
-    box({ hatch.x * 2.0f, 0.02f, hatch.y * 2.0f }, { 0.0f, deck + 0.002f, 0.0f }, { 0.04f, 0.05f, 0.07f, 0.0f }); // el hueco
-    for (const float side : { -1.0f, 1.0f }) {
-        box({ hatch.x, 0.05f, hatch.y * 2.0f }, { side * (hatch.x * 0.5f + opening * hatch.x * 0.98f), deck + 0.02f, 0.0f }, { 0.55f, 0.58f, 0.64f, 0.0f });
-        box({ hatch.x * 0.9f, 0.056f, 0.05f }, { side * (hatch.x * 0.5f + opening * hatch.x * 0.98f), deck + 0.02f, 0.0f }, { 0.95f, 0.78f, 0.22f, 0.5f });
+    cylinder(hatch, deck + 0.0f, 0.012f, { 0.04f, 0.05f, 0.07f, 0.0f });                  // el hueco
+    cylinder(hatch + 0.035f, deck + 0.0f, 0.02f, { 0.95f, 0.78f, 0.22f, 0.5f });           // aro dorado alrededor de la compuerta
+    if (opening < 0.995f) {
+        const float lid = hatch * (1.0f - opening);
+        cylinder(lid, deck + 0.012f, 0.05f, { 0.55f, 0.58f, 0.64f, 0.0f });                // la tapa
+        cylinder(lid * 0.45f, deck + 0.06f, 0.012f, { 0.95f, 0.78f, 0.22f, 0.5f });        // sello dorado en el centro de la tapa
     }
 
     // starterballs: cada una sobre su peana, en su hueco (la disposición garantiza que no se tocan)
@@ -2151,6 +2154,42 @@ void Renderer3D::addStatue(const Scene& scene) {
     part({ 0.5f, 0.5f, 0.5f }, { 0.0f, 2.65f, 0.0f }, { 0.64f, 0.65f, 0.70f }, 0.0f);                    // cabeza
     add(m_star, XMMatrixScaling(0.45f, 0.45f, 0.45f) * XMMatrixRotationY(m_clock * 1.4f) * XMMatrixTranslation(p.x, p.y + 3.5f + 0.1f * std::sin(m_clock * 2.0f), p.z), { 1.0f, 0.88f, 0.4f, 1.0f }, false, DrawKind::GLOW);
     add(m_sphere, XMMatrixScaling(0.22f, 0.22f, 0.22f) * XMMatrixTranslation(p.x, p.y + 1.85f, p.z + 0.27f), { 0.4f, 0.9f, 1.0f, glow }, false, DrawKind::GLOW); // gema del pecho
+}
+
+// Incubadora de huevos del inicio: una base con una pantalla de progreso y una cúpula de cristal con un hueco para cada huevo. Cada huevo se dibuja con el color de su
+// rareza, brilla más cuanto más cerca de eclosionar y se agita al final.
+void Renderer3D::addIncubator(const Scene& scene) {
+    const EggIncubator& inc = scene.incubator;
+    const XMFLOAT3& p = EggIncubator::POSITION;
+    const XMMATRIX place = XMMatrixRotationY(EggIncubator::YAW) * XMMatrixTranslation(p.x, p.y, p.z);
+    const float W = EggIncubator::HALF;
+    const auto part = [&](const XMFLOAT3& size, const XMFLOAT3& at, const XMFLOAT3& color, float glow) {
+        add(m_cube, XMMatrixScaling(size.x, size.y, size.z) * XMMatrixTranslation(at.x, at.y, at.z) * place, { color.x, color.y, color.z, glow });
+    };
+    part({ W * 2.0f, 0.3f, W * 2.0f }, { 0.0f, 0.15f, 0.0f }, { 0.22f, 0.24f, 0.30f }, 0.0f);                 // zócalo
+    part({ W * 1.8f, 0.5f, W * 1.8f }, { 0.0f, 0.55f, 0.0f }, { 0.74f, 0.76f, 0.82f }, 0.0f);                // cuerpo
+    part({ W * 1.84f, 0.06f, W * 1.84f }, { 0.0f, 0.83f, 0.0f }, { 0.90f, 0.20f, 0.18f }, 0.0f);             // franja roja
+    part({ W * 1.5f, 0.05f, W * 1.5f }, { 0.0f, 0.88f, 0.0f }, { 0.16f, 0.18f, 0.24f }, 0.0f);               // bandeja
+    static const XMFLOAT3 RARITY[8] = { { 0.7f, 0.7f, 0.7f }, { 0.78f, 0.86f, 0.72f }, { 0.45f, 0.80f, 0.45f }, { 0.35f, 0.62f, 0.95f }, { 0.70f, 0.42f, 0.92f }, { 0.95f, 0.78f, 0.25f }, { 0.95f, 0.42f, 0.30f }, { 1.0f, 0.2f, 0.2f } };
+    for (int i = 0; i < EggIncubator::SLOTS; ++i) {
+        const EggIncubator::Slot& slot = inc.slots[static_cast<size_t>(i)];
+        const float x = (static_cast<float>(i) - 1.0f) * 0.62f * W;
+        const XMFLOAT3 c = RARITY[(std::clamp)(slot.rarity, 0, 7)];
+        // pantalla del frente: una barra por hueco que se llena con el progreso
+        part({ 0.5f * W, 0.07f, 0.03f }, { x, 0.5f, W * 0.9f + 0.01f }, { 0.05f, 0.07f, 0.10f }, 0.0f);
+        if (!slot.busy()) { // hueco libre: un cojín tenue
+            add(m_cylinder, XMMatrixScaling(0.2f, 0.03f, 0.2f) * XMMatrixTranslation(x, 0.92f, 0.0f) * place, { 0.3f, 0.35f, 0.42f, 0.0f });
+            continue;
+        }
+        const float k = slot.progress();
+        part({ 0.5f * W * k, 0.07f, 0.04f }, { x - 0.25f * W * (1.0f - k), 0.5f, W * 0.9f + 0.015f }, { c.x, c.y, c.z }, 0.9f);
+        const float shake = k > 0.7f ? std::sin(m_clock * 22.0f + static_cast<float>(i)) * 0.18f * (k - 0.7f) / 0.3f : 0.0f;
+        const float glow = 0.15f + 0.6f * k;
+        add(m_sphere, XMMatrixScaling(0.21f, 0.29f, 0.21f) * XMMatrixRotationZ(shake) * XMMatrixTranslation(x, 1.2f, 0.0f) * place, { c.x, c.y, c.z, glow });
+        add(m_sphere, XMMatrixScaling(0.07f, 0.07f, 0.07f) * XMMatrixTranslation(x + 0.07f, 1.26f, 0.19f) * place, { c.x * 0.6f, c.y * 0.6f, c.z * 0.6f, 0.0f }); // mancha del huevo
+        add(m_cylinder, XMMatrixScaling(0.22f, 0.03f, 0.22f) * XMMatrixTranslation(x, 0.93f, 0.0f) * place, { c.x, c.y, c.z, 0.5f + 0.5f * k }, false, DrawKind::GLOW); // halo bajo el huevo
+    }
+    add(m_dome, XMMatrixScaling(W * 1.55f, 0.85f, W * 1.55f) * XMMatrixTranslation(0.0f, 0.9f, 0.0f) * place, { 0.55f, 0.85f, 1.0f, 0.18f }, false, DrawKind::GLOW); // cúpula de cristal
 }
 
 // Zonas de ataque del legendario: avisan en el suelo (contorno tenue y relleno que crece) hasta que golpean.

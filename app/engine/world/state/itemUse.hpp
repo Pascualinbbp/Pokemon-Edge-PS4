@@ -107,6 +107,7 @@ namespace ItemUse {
         const std::vector<OwnedPokemon>& list = place.inTeam ? storage.team() : storage.pc();
         if (!isHeld(item) || place.index < 0 || place.index >= static_cast<int>(list.size()) || inventory.count(item.id) <= 0 || list[place.index].heldItemId == item.id) return {};
         const PokemonSpecies* species = data.speciesById(list[place.index].speciesId);
+        if (const HeldItem* type = data.held(item.refId)) if (type->effect == HeldItem::Effect::MEGA_STONE && (!species || !species->hasMega)) return {}; // la piedra de megaevolución solo la lleva quien puede megaevolucionar
         const int previous = storage.setHeld(place.inTeam, place.index, item.id);
         inventory.add(item.id, -1);
         if (previous >= 0) inventory.add(previous, 1);

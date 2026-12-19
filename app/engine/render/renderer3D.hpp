@@ -163,6 +163,7 @@ class Renderer3D {
     void addFootprints(const Scene& scene);
     void addMachine();
     void addStatue(const Scene& scene);
+    void addIncubator(const Scene& scene);
     void addLegendZones(const Scene& scene);
     void addPortal(const Portal& portal, const DirectX::XMFLOAT3& accent);
     void addFarm(const Scene& scene);

@@ -184,6 +184,16 @@ namespace ItemIcon {
                 dl->AddCircleFilled(c, r * 0.45f, white, 20);
                 dl->AddCircleFilled(ImVec2(c.x - r * 0.15f, c.y - r * 0.15f), r * 0.15f, base, 12);
                 break;
+            case HeldItem::Effect::MEGA_STONE: // piedra: rombo con un destello
+                dl->AddQuadFilled(ImVec2(c.x, c.y - r * 0.55f), ImVec2(c.x + r * 0.4f, c.y), ImVec2(c.x, c.y + r * 0.55f), ImVec2(c.x - r * 0.4f, c.y), white);
+                dl->AddQuadFilled(ImVec2(c.x, c.y - r * 0.3f), ImVec2(c.x + r * 0.18f, c.y), ImVec2(c.x, c.y + r * 0.3f), ImVec2(c.x - r * 0.18f, c.y), base);
+                break;
+            case HeldItem::Effect::TERA: // cristal: hexágono facetado
+                for (int i = 0; i < 6; ++i) {
+                    const float a0 = 6.2831853f * static_cast<float>(i) / 6.0f, a1 = 6.2831853f * static_cast<float>(i + 1) / 6.0f;
+                    dl->AddTriangle(c, ImVec2(c.x + std::cos(a0) * r * 0.55f, c.y + std::sin(a0) * r * 0.55f), ImVec2(c.x + std::cos(a1) * r * 0.55f, c.y + std::sin(a1) * r * 0.55f), white, t * 0.8f);
+                }
+                break;
         }
     }
 

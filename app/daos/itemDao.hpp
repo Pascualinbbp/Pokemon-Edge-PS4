@@ -58,9 +58,9 @@ class ItemDao {
 
     static const HeldItem::Effect* heldEffect(const std::string& kind) {
         using E = HeldItem::Effect;
-        static const E SHARE = E::EXP_SHARE, QUICK = E::QUICK_CLAW, RAZOR = E::RAZOR_CLAW, BAND = E::FOCUS_BAND, LEFT = E::LEFTOVERS, ORB = E::LIFE_ORB;
+        static const E SHARE = E::EXP_SHARE, QUICK = E::QUICK_CLAW, RAZOR = E::RAZOR_CLAW, BAND = E::FOCUS_BAND, LEFT = E::LEFTOVERS, ORB = E::LIFE_ORB, MEGA = E::MEGA_STONE, TERA = E::TERA;
         return kind == "HOLD_EXP_SHARE" ? &SHARE : kind == "HOLD_QUICK_CLAW" ? &QUICK : kind == "HOLD_RAZOR_CLAW" ? &RAZOR : kind == "HOLD_FOCUS_BAND" ? &BAND :
-               kind == "HOLD_LEFTOVERS" ? &LEFT : kind == "HOLD_LIFE_ORB" ? &ORB : nullptr;
+               kind == "HOLD_LEFTOVERS" ? &LEFT : kind == "HOLD_LIFE_ORB" ? &ORB : kind == "HOLD_MEGA_STONE" ? &MEGA : kind == "HOLD_TERA" ? &TERA : nullptr;
     }
 
     static const TrainingItem::Effect* trainingEffect(const std::string& kind) {

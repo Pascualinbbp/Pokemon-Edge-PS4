@@ -30,6 +30,7 @@ struct OwnedPokemon {
     int hp = -1;                    // PS actuales (-1 = al máximo); 0 = debilitado
     int variant = -1;               // distribución de estadísticas base (solo especies con variantes, como Tyrogue): -1 = aún sin tirar
     int abilityId = -1;             // habilidad activa de este ejemplar (id de ability; -1 = aún sin tirar: se elige al azar entre las de su especie al guardarlo)
+    int friendship = 70;            // amistad con el jugador (0..255): sube al combatir y subir de nivel; hace falta una alta para megaevolucionar
     int heldItemId = -1;            // objeto equipable que lleva (id de item; -1 = ninguno)
     MoveRules::Slots moves = { -1, -1, -1, -1 }; // movimientos que conoce (id de move; -1 = hueco)
     MoveRules::Slots pp = { -1, -1, -1, -1 };    // PP actuales de cada uno (-1 = al máximo; no se guardan)
@@ -283,6 +284,7 @@ class PokemonStorage {
         if (!owned || owned->level >= cap) return LevelResult::NONE;
         const int hpBefore = hpOf(*owned), maxBefore = maxHp(*owned);
         ++owned->level;
+        owned->friendship = (std::min)(255, owned->friendship + 3);
         if (owned->hp >= 0 && hpBefore > 0) owned->hp = hpBefore + (std::max)(0, maxHp(*owned) - maxBefore); // el aumento de PS máximos también sube los actuales
         dexProgress.leveled(owned->speciesId, owned->level);
         const PokemonSpecies* species = m_data->speciesById(owned->speciesId);
@@ -336,6 +338,7 @@ class PokemonStorage {
         if (!owned) return result;
         if (owned->level >= cap) { owned->xp = 0; return result; } // en el nivel máximo no gana experiencia
         owned->xp += (std::max)(amount, 0);
+        if (amount > 0) owned->friendship = (std::min)(255, owned->friendship + 1);
         while (owned->level < cap && owned->xp >= PokemonRules::xpToNext(owned->level)) {
             owned->xp -= PokemonRules::xpToNext(owned->level);
             const LevelResult step = levelUp(true, teamIndex, cap);
@@ -618,7 +621,7 @@ class PokemonStorage {
                              join(owned.ivs) + SEPARATOR + join(owned.ivCaps) + SEPARATOR + std::to_string(owned.hp) + SEPARATOR +
                              (held ? held->name : std::string()) + SEPARATOR + moveNames(owned.moves) + SEPARATOR + moveNames(owned.unlocked) + SEPARATOR +
                              join(owned.evs) + SEPARATOR + (nature ? nature->name : std::string()) + SEPARATOR + (m_data->ability(owned.abilityId) ? m_data->ability(owned.abilityId)->name : std::string()) +
-                             SEPARATOR + std::to_string(owned.variant));
+                             SEPARATOR + std::to_string(owned.variant) + SEPARATOR + std::to_string(owned.friendship));
         }
         return result;
     }
@@ -653,6 +656,7 @@ class PokemonStorage {
         if (owned.nature == 0) owned.nature = m_data->randomNatureId(); // partidas antiguas: una al azar (luego se puede cambiar)
         owned.hp = field(7).empty() ? -1 : std::atoi(field(7).c_str());
         owned.variant = field(14).empty() ? -1 : std::atoi(field(14).c_str());
+        owned.friendship = field(15).empty() ? 70 : (std::clamp)(std::atoi(field(15).c_str()), 0, 255);
         for (const HeldItem& held : m_data->heldItems) if (!field(8).empty() && held.name == field(8)) owned.heldItemId = held.id;
         owned.moves = { -1, -1, -1, -1 };
         { int slot = 0; for (const std::string& name : splitNames(field(9))) if (const Move* move = m_data->moveByName(name)) if (slot < MoveRules::MAX_KNOWN) owned.moves[slot++] = move->id; }

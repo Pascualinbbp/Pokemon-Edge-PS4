@@ -122,4 +122,12 @@ struct GameStatus {
         struct Move { std::string name; int typeId = -1; float cooldown = 0.0f; float total = 1.0f; bool damaging = true; };
         std::vector<Move> moves;
     } legend;
+
+    struct EggHud {
+        bool near = false;              // junto a la incubadora
+        std::string choice;             // el huevo que se meterá (vacío si no lleva ninguno)
+        int choices = 0;                // cuántos tipos de huevo lleva
+        struct Slot { bool busy = false; int rarity = 0; float progress = 0.0f; float remaining = 0.0f; };
+        std::vector<Slot> slots;
+    } eggs;
 };

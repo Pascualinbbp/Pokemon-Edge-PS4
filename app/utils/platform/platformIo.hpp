@@ -1,6 +1,7 @@
 #pragma once
 // Vídeo, mando y bucle de eventos de la plataforma. PS4 (OpenOrbis): sceVideoOut + scePad. Host (desarrollo y CI): SDL2 si se define
 // POKEMON_EDGE_SDL; si no, una salida "vacía" que puede volcar el fotograma a un PPM (pruebas sin pantalla).
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -21,6 +22,23 @@
 #endif
 
 namespace Platform {
+    // Registro de arranque: /data/pokemon_edge_boot.log (en la raíz de /data, para leerlo por FTP aunque no exista ninguna carpeta del juego).
+    // Se escribe línea a línea con volcado inmediato, así queda constancia hasta del último paso antes de un cierre.
+    inline void bootLog(const char* text) {
+#if defined(__ORBIS__)
+        static FILE* file = nullptr; static bool tried = false;
+        static const auto start = std::chrono::steady_clock::now();
+        if (!tried) { tried = true; file = std::fopen("/data/pokemon_edge_boot.log", "a"); if (file) std::fprintf(file, "\n===== arranque =====\n"); }
+        if (!file) return;
+        const double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+        std::fprintf(file, "[%8.3f] %s\n", s, text);
+        std::fflush(file);
+#else
+        (void)text;
+#endif
+    }
+    inline void bootLog(const char* text, long long code) { char line[200]; std::snprintf(line, sizeof(line), "%s (código %lld / 0x%llx)", text, code, static_cast<unsigned long long>(code)); bootLog(line); }
+
     inline constexpr int RENDER_WIDTH = 960;   // resolución interna (el rasterizador por software); la pantalla se rellena al presentar
     inline constexpr int RENDER_HEIGHT = 540;
 
@@ -39,19 +57,22 @@ namespace Platform {
     inline bool init() {
         using namespace detail;
         video = sceVideoOutOpen(ORBIS_VIDEO_USER_MAIN, ORBIS_VIDEO_OUT_BUS_MAIN, 0, nullptr);
-        if (video < 0) return false;
-        if (sceKernelCreateEqueue(&flipQueue, "pokemon edge flip") < 0) return false;
+        if (video < 0) { bootLog("sceVideoOutOpen falló", video); return false; }
+        bootLog("sceVideoOutOpen correcto");
+        if (const int r = sceKernelCreateEqueue(&flipQueue, "pokemon edge flip"); r < 0) { bootLog("sceKernelCreateEqueue falló", r); return false; }
         sceVideoOutAddFlipEvent(flipQueue, video, nullptr);
 
         const size_t frameBytes = static_cast<size_t>(OUT_WIDTH) * OUT_HEIGHT * 4;
         constexpr size_t ALIGN = 0x200000;
         directSize = (frameBytes * BUFFERS + ALIGN - 1) / ALIGN * ALIGN;
-        if (sceKernelAllocateDirectMemory(0, sceKernelGetDirectMemorySize(), directSize, ALIGN, 3, &directOffset) < 0) return false;
-        if (sceKernelMapDirectMemory(&directBase, directSize, 0x33, 0, directOffset, ALIGN) < 0) return false;
+        if (const int r = sceKernelAllocateDirectMemory(0, sceKernelGetDirectMemorySize(), directSize, ALIGN, 3, &directOffset); r < 0) { bootLog("sceKernelAllocateDirectMemory falló", r); return false; }
+        if (const int r = sceKernelMapDirectMemory(&directBase, directSize, 0x33, 0, directOffset, ALIGN); r < 0) { bootLog("sceKernelMapDirectMemory falló", r); return false; }
+        bootLog("memoria de vídeo reservada");
         for (int i = 0; i < BUFFERS; ++i) buffers[i] = static_cast<char*>(directBase) + frameBytes * i;
         OrbisVideoOutBufferAttribute attr;
         sceVideoOutSetBufferAttribute(&attr, 0x80000000, 1, 0, OUT_WIDTH, OUT_HEIGHT, OUT_WIDTH);
-        if (sceVideoOutRegisterBuffers(video, 0, reinterpret_cast<void* const*>(buffers), BUFFERS, &attr) != 0) return false;
+        if (const int r = sceVideoOutRegisterBuffers(video, 0, reinterpret_cast<void* const*>(buffers), BUFFERS, &attr); r != 0) { bootLog("sceVideoOutRegisterBuffers falló", r); return false; }
+        bootLog("búferes de vídeo registrados");
         sceVideoOutSetFlipRate(video, 0);
 
         OrbisUserServiceInitializeParams params;
@@ -61,6 +82,7 @@ namespace Platform {
         sceUserServiceGetInitialUser(&userId);
         scePadInit();
         pad = scePadOpen(userId, 0, 0, nullptr);
+        bootLog("usuario", userId); bootLog("scePadOpen", pad);
         return true;
     }
 
@@ -93,6 +115,21 @@ namespace Platform {
         frame = (frame + 1) % BUFFERS;
     }
 
+    // Pantalla de arranque: una barra de progreso (sin texto, no hace falta ninguna fuente) para ver desde fuera hasta dónde llega la carga.
+    inline void bootScreen(int step, int total) {
+        using namespace detail;
+        if (video < 0 || !buffers[0]) return;
+        static std::vector<uint32_t> img;
+        constexpr int W = RENDER_WIDTH, H = RENDER_HEIGHT;
+        img.assign(static_cast<size_t>(W) * H, 0xFF101820u);
+        const int x0 = 180, x1 = W - 180, y0 = H / 2 - 18, y1 = H / 2 + 18;
+        for (int y = y0 - 3; y < y1 + 3; ++y) for (int x = x0 - 3; x < x1 + 3; ++x) img[static_cast<size_t>(y) * W + x] = 0xFF2A3A4Cu;
+        for (int y = y0; y < y1; ++y) for (int x = x0; x < x1; ++x) img[static_cast<size_t>(y) * W + x] = 0xFF101820u;
+        const int fill = (x1 - x0) * (std::min)(step, total) / (std::max)(1, total);
+        for (int y = y0; y < y1; ++y) for (int x = x0; x < x0 + fill; ++x) img[static_cast<size_t>(y) * W + x] = 0xFF4CC38Au;
+        present(img.data(), W, H);
+    }
+
     // Estado del mando principal. false si no está conectado.
     inline bool readPad(GamepadState& out) {
         using namespace detail;
@@ -116,6 +153,7 @@ namespace Platform {
     }
 
 #elif defined(POKEMON_EDGE_SDL)
+    inline void bootScreen(int, int) {}
     namespace detail {
         inline SDL_Window* window = nullptr; inline SDL_Renderer* renderer = nullptr; inline SDL_Texture* texture = nullptr;
         inline SDL_GameController* controller = nullptr; inline bool quit = false;
@@ -168,6 +206,7 @@ namespace Platform {
         return true;
     }
 #else
+    inline void bootScreen(int, int) {}
     // Salida vacía (sin ventana): para pruebas automáticas. POKEMON_EDGE_DUMP=<carpeta> guarda cada fotograma que se presenta como PPM.
     // POKEMON_EDGE_PAD=<fichero>: mando "virtual" con un guion. Cada línea: <desde_fotograma> <botones> <lx> <ly> <rx> <ry> <lt> <rt>
     // (botones = máscara de Gamepad::Button); el "fotograma" cuenta lecturas del mando (una por vuelta del bucle, también cuando no se dibuja).

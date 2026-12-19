@@ -57,7 +57,7 @@ class GameEngine {
         scene.inventory.restore(save.items, save.selectedBall, save.money);
         scene.storage.restore(save.team, save.pc, save.autoReleaseRank, save.activeIndex);
         scene.storage.restoreDex(save.dexSeen, save.dexCaught);
-        scene.eggMeters = save.eggMeters;
+        scene.restoreIncubator(save.incubating);
         scene.storage.restoreFarm(save.farm);
         scene.farmWork.restore(save.farmClock);
         scene.restorePlots(save.farmPlots);
@@ -84,7 +84,7 @@ class GameEngine {
         save.farmPlots = m_scene.storePlots();
         m_scene.storage.dexProgress.store(save.dexProgress);
         save.autoReleaseRank = m_scene.storage.autoRankIndex();
-        save.eggMeters = m_scene.eggMeters;
+        save.incubating = m_scene.storeIncubator();
         save.activeIndex = m_scene.storage.activeIndex();
         save.playerLevel = m_scene.progress.level();
         save.playerXp = m_scene.progress.xp();

@@ -70,6 +70,9 @@ struct PokemonSpecies {
     std::vector<BaseStats> variants; // formas 'RANDOM' de la tabla pokemon_form (Tyrogue): distribuciones de estadísticas; cada ejemplar nace con una al azar; vacío = una sola
     struct PartnerForm { std::string name; int partnerType = 0; std::vector<int> types; };
     std::vector<PartnerForm> partnerForms; // formas 'PARTNER' (Rotom): la que adopta en dobles según el tipo de su compañero, con los tipos que tiene en esa forma
+    struct MegaForm { std::vector<int> types; BaseStats stats; int abilityId = -1; };
+    bool hasMega = false;     // puede megaevolucionar en combate (fila 'MEGA' de pokemon_form): otros tipos y/o habilidad y el reparto de estadísticas con la misma suma
+    MegaForm mega;
     bool itemForm = false;    // solo se obtiene evolucionando con un objeto (piedra): nunca aparece salvaje
     int statCap = 0;          // nivel hasta el que suben sus estadísticas (el de evolución genérico de su etapa); por encima ya no suben. 0 = sin tope
     std::vector<std::pair<int, int>> learnset; // (id de movimiento, nivel) que aprende al subir de nivel; vacío = aprendizaje antiguo al azar

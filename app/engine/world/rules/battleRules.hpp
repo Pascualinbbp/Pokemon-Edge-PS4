@@ -60,6 +60,11 @@ namespace BattleRules {
         int charging = -1, chargeTarget = -1; // movimiento de carga (Rayo Solar) a medias: el próximo turno está fijado
         int lastMove = -1;     // hueco del último movimiento que usó (Oxidado)
         int abilityId = -1, heldId = -1;
+        int friendship = 0;
+        bool megaReady = false; // lleva la piedra de megaevolución, su especie puede y tiene amistad alta
+        bool megad = false;     // ya megaevolucionó
+        int teraType = 0;       // tipo de su cristal teracristal (0 = no lleva)
+        bool terad = false;
         bool protecting = false;
         int protectStreak = 0;
         bool flinched = false;
@@ -83,7 +88,7 @@ namespace BattleRules {
     };
 
     struct OwnedLike { // lo que hace falta de un pokémon guardado (así el combate no depende del almacén)
-        int speciesId; int level; bool shiny; int hp; int heldId; MoveRules::Slots moves; MoveRules::Slots pp; std::array<int, BaseStats::COUNT> ivs; std::array<int, BaseStats::COUNT> evs; int natureId; int source; int abilityId = -1; int xp = 0; int variant = 0;
+        int speciesId; int level; bool shiny; int hp; int heldId; MoveRules::Slots moves; MoveRules::Slots pp; std::array<int, BaseStats::COUNT> ivs; std::array<int, BaseStats::COUNT> evs; int natureId; int source; int abilityId = -1; int xp = 0; int variant = 0; int friendship = 0;
     };
 
     // PS actuales de un pokémon guardado (hp < 0 = al máximo).
@@ -108,6 +113,11 @@ namespace BattleRules {
         f.speed = StatRules::ofSpecies(*species, owned.variant, 5, owned.level, owned.ivs[5], owned.evs[5], nature);
         f.abilityId = data.abilityFor(*species, owned.abilityId);
         f.heldId = owned.heldId;
+        f.friendship = owned.friendship;
+        if (const HeldItem* held = data.held(owned.heldId)) {
+            if (held->effect == HeldItem::Effect::MEGA_STONE) f.megaReady = species->hasMega && owned.friendship >= static_cast<int>(data.setting("mega.min_friendship", 160.0f));
+            if (held->effect == HeldItem::Effect::TERA) f.teraType = held->amount;
+        }
         f.moves = owned.moves;
         for (int i = 0; i < MoveRules::MAX_KNOWN; ++i) {
             const Move* move = data.move(owned.moves[i]);

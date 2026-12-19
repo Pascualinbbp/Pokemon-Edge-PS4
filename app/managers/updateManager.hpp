@@ -35,7 +35,12 @@ class UpdateManager {
     // Comprueba la versión remota (bloquea unos instantes, con tiempo límite de red). Si hay una nueva, lanza la descarga en un
     // hilo aparte y deja el estado en DOWNLOADING: la ventana arranca mostrando solo la pantalla de actualización.
     static void startIfAvailable() {
-        Logger::logInfo("UPDATE_MANAGER", "Verificando si existe una nueva versión disponible...");
+        Logger::logInfo("UPDATE_MANAGER", "Verificando si existe una nueva versión disponible (en segundo plano)...");
+        std::thread(&UpdateManager::check).detach(); // la consola no debe esperar a la red para enseñar el juego
+    }
+
+    private:
+    static void check() {
         try {
             const std::string localVer = UpdateUtil::getLocalVersionString();
             const std::string remoteVer = UpdateUtil::fetchRemoteVersionString();
@@ -48,12 +53,13 @@ class UpdateManager {
 
             const std::string version = "v" + localVer + "  ->  v" + remoteVer;
             report(Phase::DOWNLOADING, 0.0f, version);
-            std::thread(&UpdateManager::install, version).detach();
+            install(version); // ya estamos en un hilo aparte
         } catch (const std::exception& e) {
             Logger::logError("UPDATE_MANAGER", std::string("No se pudo verificar versión: ") + e.what());
         }
     }
 
+    public:
     // La pantalla de actualización solo aparece cuando hay algo que descargar o instalar.
     static bool active() {
         const Phase phase = snapshot().phase;

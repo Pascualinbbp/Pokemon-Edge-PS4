@@ -91,10 +91,19 @@ namespace {
 }
 
 void MainWindow::init() {
-    if (!Platform::init()) Logger::logError("PLATFORM", "No se pudo inicializar el vídeo.");
+    constexpr int kBootSteps = 8;
+    Platform::bootLog("MainWindow::init: inicio");
+    if (!Platform::init()) { Logger::logError("PLATFORM", "No se pudo inicializar el vídeo."); Platform::bootLog("Platform::init FALLÓ"); }
+    else Platform::bootLog("Platform::init correcto");
+    Platform::bootScreen(1, kBootSteps);
     GraphicsDevice::init();
+    Platform::bootLog("GraphicsDevice::init correcto");
+    Platform::bootScreen(2, kBootSteps);
     AssetTexture::load("sprites/ui/logo.png", g_logo); // el logo es opcional: si falla solo se registra
+    Platform::bootLog("logo cargado");
+    Platform::bootScreen(3, kBootSteps);
     InputHandler::init();
+    Platform::bootLog("entrada lista");
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
@@ -103,10 +112,18 @@ void MainWindow::init() {
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;        // el mando navega los menús
     io.DisplaySize = ImVec2(static_cast<float>(GraphicsDevice::width()), static_cast<float>(GraphicsDevice::height()));
     GuiStyle::applyTheme();
+    Platform::bootScreen(4, kBootSteps);
+    Platform::bootLog("tema aplicado");
     ImGuiSoft::init();
+    Platform::bootLog("ImGui listo");
+    Platform::bootScreen(5, kBootSteps);
 
     SessionManager::engine().init(GraphicsDevice::device());
+    Platform::bootLog("motor iniciado");
+    Platform::bootScreen(6, kBootSteps);
     SessionManager::engine().setData(DatabaseManager::loadGameData());
+    Platform::bootLog("datos del juego cargados");
+    Platform::bootScreen(7, kBootSteps);
 }
 
 void MainWindow::cleanup() {
@@ -129,6 +146,7 @@ void MainWindow::run() {
     TimeUtil::FrameTimer rescanClock;
     int redrawFrames = 2; // frames pendientes de dibujar cuando no hay animación continua
     bool wasPlaying = false;
+    Platform::bootLog("bucle principal: primer fotograma");
     if (UpdateManager::active()) g_state = GameState::UPDATING; // con una actualización pendiente, es lo único que se muestra
     InputDevice shownDevice = InputHandler::activeDevice();
 
@@ -138,6 +156,8 @@ void MainWindow::run() {
         Platform::pumpEvents();
         if (Platform::quitRequested()) done = true;
         if (done) break;
+        // La comprobación de versión corre aparte (no retrasa el arranque): si encuentra una nueva mientras se está en los menús, pasa a la pantalla de actualización.
+        if ((g_state == GameState::TITLE_SCREEN || g_state == GameState::MAIN_MENU) && UpdateManager::active()) { g_state = GameState::UPDATING; redrawFrames = 2; }
         CrashUtil::heartbeat();
 
         {   // la consola no avisa de mandos conectados o desconectados: se vuelve a buscar cada segundo

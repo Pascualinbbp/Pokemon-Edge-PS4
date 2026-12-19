@@ -67,9 +67,9 @@ class StarterMachine {
         for (const PokemonSpecies& species : data.species) if (species.starter) balls.push_back(species.id);
         m_shown = { -1, -1, -1 };
         refreshShown();
-        m_first = data.setting("starter.npc_first_pick_seconds", 14.0f);
-        m_interval = data.setting("starter.npc_pick_interval_seconds", 9.0f);
-        m_clock = m_first;
+        m_minWait = data.setting("starter.npc_pick_min_seconds", 5.0f);   // entre un entrenador y el siguiente pasa un tiempo al azar entre estos dos
+        m_maxWait = (std::max)(m_minWait, data.setting("starter.npc_pick_max_seconds", 35.0f));
+        m_clock = nextWait();
         visitors.clear();
         talked = late = refilled = false;
         emerge = 0.0f;
@@ -79,15 +79,14 @@ class StarterMachine {
         m_reserve = ringSlots(static_cast<int>(m_fallback.size()), 0.0f);
         float reserveReach = 0.0f;
         for (const DirectX::XMFLOAT2& r : m_reserve) reserveReach = (std::max)(reserveReach, (std::max)(std::abs(r.x), std::abs(r.y)));
-        m_hatchHalf = { reserveReach + BALL_RADIUS + 0.06f, (m_fallback.size() > 2 ? reserveReach : 0.0f) + BALL_RADIUS + 0.05f };
-        const float clearZ = m_hatchHalf.y + BALL_RADIUS + 0.05f;              // las dos de atrás quedan a z = -radio/2
-        const float ring = (std::max)(PITCH / (2.0f * std::sin(3.14159265f / 3.0f)), 2.0f * clearZ);
+        m_hatchRadius = reserveReach + BALL_RADIUS + 0.08f;                    // la compuerta es circular y cabe toda la reserva
+        const float ring = (std::max)(PITCH / (2.0f * std::sin(3.14159265f / 3.0f)), m_hatchRadius + BALL_RADIUS + 0.06f); // las visibles quedan fuera de la compuerta
         m_slots.clear();
         for (int i = 0; i < SHOWN; ++i) {
             const float angle = 1.57079633f + 2.0943951f * static_cast<float>(i);
             m_slots.push_back({ std::cos(angle) * ring, std::sin(angle) * ring });
         }
-        float reach = std::sqrt(m_hatchHalf.x * m_hatchHalf.x + m_hatchHalf.y * m_hatchHalf.y);
+        float reach = m_hatchRadius;
         for (const DirectX::XMFLOAT2& r : m_slots) reach = (std::max)(reach, std::sqrt(r.x * r.x + r.y * r.y) + BALL_RADIUS);
         m_domeRadius = reach + 0.20f;
         m_deckRadius = m_domeRadius + 0.16f;
@@ -96,7 +95,7 @@ class StarterMachine {
     // --- Geometría de la máquina (la usa el dibujo y las colisiones) ---
     float domeRadius() const { return m_domeRadius; }
     float deckRadius() const { return m_deckRadius; }
-    const DirectX::XMFLOAT2& hatchHalf() const { return m_hatchHalf; }
+    float hatchRadius() const { return m_hatchRadius; } // radio de la compuerta circular del compartimento secreto
     // Las starterballs que se ven ahora en la máquina (con la reserva abierta, las de reserva).
     std::vector<int> shown() const {
         if (refilled) return balls;
@@ -142,10 +141,10 @@ class StarterMachine {
     void update(float dt) {
         if (!open) return;
         if (refilled && emerge < 1.0f) emerge = (std::min)(1.0f, emerge + dt / EMERGE_SECONDS);
-        // El contador de llegadas solo corre con la máquina dentro del rango del jugador: cada vez que se cumple llega un entrenador, que coge una única starterball.
-        if (!talked && !balls.empty() && distanceToPlayer(POSITION.x, POSITION.z) <= LOAD_RANGE) {
+        // El contador de llegadas corre siempre (esté el jugador cerca o lejos) hasta que habla con Oak: cada vez que se cumple, un entrenador coge UNA starterball.
+        if (!talked && !balls.empty()) {
             m_clock -= dt;
-            if (m_clock <= 0.0f) { m_clock = m_interval; arrival(); }
+            if (m_clock <= 0.0f) { m_clock = nextWait(); arrival(); }
         }
         for (size_t i = 0; i < visitors.size();) {
             if (updateVisitor(visitors[i], dt)) ++i;
@@ -187,9 +186,10 @@ class StarterMachine {
     float m_viewX = 0.0f, m_viewZ = 0.0f;
     bool m_hasView = false;
     std::vector<DirectX::XMFLOAT2> m_slots, m_reserve;
-    DirectX::XMFLOAT2 m_hatchHalf = { 0.7f, 0.4f };
+    float m_hatchRadius = 0.6f;
     float m_domeRadius = 1.6f, m_deckRadius = 1.9f;
-    float m_first = 14.0f, m_interval = 9.0f, m_clock = 14.0f;
+    float m_minWait = 5.0f, m_maxWait = 35.0f, m_clock = 10.0f;
+    float nextWait() const { return RandomUtil::range(m_minWait, m_maxWait); }
     int m_lastOutfit = -1;
 
     // Hueco de cada pokéball: anillos concéntricos alrededor del centro (o en el propio centro si solo hay una). 'inner' = radio mínimo del primer anillo.
@@ -243,10 +243,10 @@ class StarterMachine {
     }
 
     // Llega el momento de que un entrenador coja su inicial. Si la máquina está dentro del rango del jugador, se carga uno que entra por el borde del rango y camina hasta ella
-    // (puede haber varios a la vez); si no, nadie se carga y la starterball se la lleva alguien fuera de la vista.
+    // (puede haber varios a la vez, según salgan los tiempos al azar); si está lejos, nadie se carga y la starterball se la lleva alguien fuera de la vista.
     void arrival() {
-        if (!visitors.empty()) return; // un solo entrenador a la vez: nunca se lleva nadie una starterball que no se vea coger
-        if (distanceToPlayer(POSITION.x, POSITION.z) > LOAD_RANGE) return; // fuera del rango nadie viene: las starterballs solo las coge un entrenador que se ve
+        if (distanceToPlayer(POSITION.x, POSITION.z) > LOAD_RANGE) { takeOne(-1); return; }
+        if (static_cast<int>(visitors.size()) >= static_cast<int>(balls.size())) { takeOne(-1); return; } // ya vienen tantos como starterballs quedan
         for (int attempt = 0; attempt < 40; ++attempt) {
             const float angle = RandomUtil::range(0.0f, 6.2831853f);
             const float x = m_viewX + std::sin(angle) * (LOAD_RANGE - 0.5f), z = m_viewZ + std::cos(angle) * (LOAD_RANGE - 0.5f);
@@ -268,6 +268,7 @@ class StarterMachine {
             visitors.push_back(v);
             return;
         }
+        takeOne(-1); // no se encontró dónde entrar por el borde: se la lleva igualmente fuera de la vista
     }
 
     // Un entrenador coge UNA starterball, siempre una de las que se ven en la máquina (así lo que desaparece de la plataforma es exactamente lo que se lleva) y se rellena el hueco.
@@ -286,7 +287,10 @@ class StarterMachine {
     bool updateVisitor(Visitor& v, float dt) {
         v.age += dt;
         const float dPlayer = distanceToPlayer(v.pos.x, v.pos.z);
-        if (dPlayer > UNLOAD_RANGE) return false; // se descarga sin coger nada: cada starterball solo se la lleva un entrenador que llega a cogerla
+        if (dPlayer > UNLOAD_RANGE) { // sale del mundo (el jugador se alejó): su starterball se la lleva igualmente, fuera de la vista
+            if (!v.took && !talked) takeOne(-1);
+            return false;
+        }
         if (talked && v.state != Visitor::State::LEAVE) { v.state = Visitor::State::LEAVE; v.took = true; v.reach = 0.0f; } // Oak ya habló: se marcha sin coger nada
         const float mx = v.pos.x - POSITION.x, mz = v.pos.z - POSITION.z, dMachine = (std::max)(0.001f, std::sqrt(mx * mx + mz * mz));
         if (v.state == Visitor::State::WALK_IN && v.age > 90.0f) { v.state = Visitor::State::LEAVE; v.reach = 0.0f; v.took = true; } // atascado: se rinde y se marcha sin coger nada

@@ -287,6 +287,36 @@ namespace HudComponent {
 
         // Ayudas de controles contextuales (a la izquierda): las básicas siempre y, según lo que se haga, las del modo
         // captura o la de interactuar con lo que hay cerca. El icono cambia solo según el dispositivo en uso.
+        // Incubadora de huevos del inicio: huevo elegido y estado de cada hueco, mientras se está junto a ella.
+        inline void drawEggs(ImDrawList* dl, const GameStatus& status, InputDevice device) {
+            const GameStatus::EggHud& e = status.eggs;
+            if (!e.near || status.legend.active) return;
+            const ImVec2 screen = ImGui::GetIO().DisplaySize;
+            const bool pad = device != InputDevice::KEYBOARD_MOUSE;
+            const float w = 520.0f, h = 128.0f;
+            const ImVec2 c(screen.x * 0.5f, screen.y - 150.0f);
+            const ImVec2 lo(c.x - w * 0.5f, c.y - h * 0.5f), hi(c.x + w * 0.5f, c.y + h * 0.5f);
+            dl->AddRectFilled(lo, hi, IM_COL32(12, 14, 24, 205), 10.0f);
+            dl->AddRect(lo, hi, IM_COL32(120, 220, 255, 200), 10.0f, 0, 2.0f);
+            centered(dl, ImVec2(c.x, lo.y + 14.0f), "INCUBADORA DE HUEVOS", 0.85f, IM_COL32(120, 220, 255, 255));
+            char text[128];
+            if (e.choice.empty()) centered(dl, ImVec2(c.x, lo.y + 38.0f), "No llevas ningún huevo", 1.0f, IM_COL32(200, 205, 220, 230));
+            else {
+                std::snprintf(text, sizeof(text), "Huevo a meter: %s", e.choice.c_str());
+                centered(dl, ImVec2(c.x, lo.y + 38.0f), text, 1.0f, IM_COL32(255, 255, 255, 255));
+                if (e.choices > 1) centered(dl, ImVec2(c.x, lo.y + 58.0f), pad ? "L1 / R1: cambiar de huevo" : "Q / E: cambiar de huevo", 0.72f, IM_COL32(200, 205, 220, 220));
+            }
+            const float slotW = 150.0f, gap = 14.0f, total = slotW * static_cast<float>(e.slots.size()) + gap * static_cast<float>(e.slots.size() - 1);
+            for (size_t i = 0; i < e.slots.size(); ++i) {
+                const GameStatus::EggHud::Slot& s = e.slots[i];
+                const float x = c.x - total * 0.5f + static_cast<float>(i) * (slotW + gap), y = lo.y + 84.0f;
+                dl->AddRectFilled(ImVec2(x, y), ImVec2(x + slotW, y + 14.0f), IM_COL32(30, 34, 48, 255), 4.0f);
+                if (s.busy) dl->AddRectFilled(ImVec2(x, y), ImVec2(x + slotW * s.progress, y + 14.0f), IM_COL32(110, 215, 140, 255), 4.0f);
+                if (s.busy) std::snprintf(text, sizeof(text), "%.0f s", s.remaining); else std::snprintf(text, sizeof(text), "libre");
+                centered(dl, ImVec2(x + slotW * 0.5f, y + 28.0f), text, 0.72f, IM_COL32(200, 205, 220, 230));
+            }
+        }
+
         // Combate contra un legendario (estatua del inicio): elección junto a la estatua y, en combate, su vida y el menú de movimientos.
         inline void drawLegend(ImDrawList* dl, const GameStatus& status, InputDevice device) {
             const GameStatus::LegendHud& l = status.legend;
@@ -567,6 +597,7 @@ namespace HudComponent {
         detail::drawRadio(dl, status);
         detail::drawHints(dl, status, device);
         detail::drawLegend(dl, status, device);
+        detail::drawEggs(dl, status, device);
 
         detail::drawWorldPrompts(dl, status, device);
         detail::drawPrompts(dl, status, device);

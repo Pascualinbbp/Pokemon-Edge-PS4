@@ -29,6 +29,8 @@ class Battle {
         enum class Kind { MOVE, SWITCH } kind = Kind::MOVE;
         int index = 0;    // hueco del movimiento o posición en el equipo
         int target = -1;  // (dobles) hueco rival al que se ataca; -1 = el primero que quede en pie
+        bool mega = false; // megaevoluciona antes de actuar (una vez por combate)
+        bool tera = false; // teracristaliza antes de actuar (una vez por combate)
     };
 
     // Un mensaje de la cola y cómo estaba la escena al darlo (por hueco del campo).
@@ -111,6 +113,9 @@ class Battle {
         Action a; a.kind = Action::Kind::MOVE; a.index = fighter(slot).charging; a.target = fighter(slot).chargeTarget;
         return a;
     }
+    // Megaevolución y teracristalización: una vez por combate y lado, y solo si el pokémon lleva la piedra o el cristal (y, la mega, amistad alta y especie compatible).
+    bool canMega(int slot) const { return inField(slot) && sideOf(slot) == 0 && !m_megaUsed && fighter(slot).megaReady && !fighter(slot).megad; }
+    bool canTera(int slot) const { return inField(slot) && sideOf(slot) == 0 && !m_teraUsed && fighter(slot).teraType > 0 && !fighter(slot).terad; }
     // Un enraizado no puede retirarse del campo.
     bool canSwitchOut(int slot) const { return inField(slot) && fighter(slot).status != Status::ROOTED; }
     Weather weather() const { return m_weather; }
@@ -181,6 +186,11 @@ class Battle {
                 reserved = a.index;
             }
         }
+        for (size_t i = 0; i < mine.size(); ++i) { // megaevolución y teracristalización: antes de que nadie actúe
+            if (fixed[i].kind != Action::Kind::MOVE) continue;
+            if (fixed[i].mega && canMega(mine[i])) megaEvolve(mine[i]);
+            if (fixed[i].tera && canTera(mine[i])) terastallize(mine[i]);
+        }
         std::vector<Order> order;
         for (size_t i = 0; i < mine.size(); ++i) order.push_back({ mine[i], m_active[mine[i]], fixed[i] });
         for (const int slot : foeSlots()) order.push_back({ slot, m_active[slot], chooseFoe(slot) });
@@ -215,7 +225,33 @@ class Battle {
     private:
     struct Order { int slot; int member; Action action; bool claw = false; };
 
+    void megaEvolve(int slot) {
+        Fighter& f = cur(slot);
+        const PokemonSpecies* species = m_data->speciesById(f.speciesId);
+        if (!species || !species->hasMega) return;
+        const auto scale = [](int value, int from, int to) { return from > 0 ? (std::max)(1, static_cast<int>(static_cast<float>(value) * static_cast<float>(to) / static_cast<float>(from) + 0.5f)) : value; };
+        f.attack = scale(f.attack, species->stats.attack, species->mega.stats.attack);
+        f.spAttack = scale(f.spAttack, species->stats.spAttack, species->mega.stats.spAttack);
+        f.defense = scale(f.defense, species->stats.defense, species->mega.stats.defense);
+        f.spDefense = scale(f.spDefense, species->stats.spDefense, species->mega.stats.spDefense);
+        f.speed = scale(f.speed, species->stats.speed, species->mega.stats.speed);
+        if (!species->mega.types.empty()) f.types = species->mega.types;
+        if (species->mega.abilityId >= 0) f.abilityId = species->mega.abilityId;
+        f.megad = true;
+        m_megaUsed = true;
+        say("¡" + f.name + " ha megaevolucionado!");
+    }
+    void terastallize(int slot) {
+        Fighter& f = cur(slot);
+        f.types = { f.teraType };
+        f.terad = true;
+        m_teraUsed = true;
+        const PokemonType* type = m_data->type(f.teraType);
+        say("¡" + f.name + " se ha teracristalizado" + (type ? " al tipo " + type->name : std::string()) + "!");
+    }
+
     const GameData* m_data;
+    bool m_megaUsed = false, m_teraUsed = false;
     std::vector<Fighter> m_team[2];
     int m_active[SLOTS] = { -1, -1, -1, -1 };
     std::string m_foeName;

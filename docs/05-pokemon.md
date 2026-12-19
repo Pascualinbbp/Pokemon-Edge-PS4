@@ -56,6 +56,22 @@ Cada especie tiene una lista fija de movimientos por nivel en `pokemon_move (pok
 - Al evolucionar aprende lo que la nueva especie tenga hasta su nivel actual.
 - Las especies sin lista usan el sistema anterior (aprendizaje aleatorio por tipo).
 
+## Generaciones 6 a 9
+
+Kalos, Alola, Galar y Paldea se añaden con las especies 623 a 1006 (Gimmighoul es el 999 y Gholdengo el 1000). Los iniciales son tres por generación: Chespin, Fennekin y Froakie; Rowlet, Litten y Popplio; Grookey, Scorbunny y Sobble; Sprigatito, Fuecoco y Quaxly. Los legendarios siguen la regla de los legendarios (680 de estadísticas, solo se combaten en la estatua).
+
+## Formas regionales
+
+Son especies propias (ids 882 a 944) llamadas "Base de Región", con tipos, habilidades y estadísticas distintos. Empiezan siempre en la primera etapa de su línea y evolucionan solo a la forma de su misma región; el pokémon original sigue su línea.
+
+## Megaevolución y teracristalización
+
+Son mecánicas de combate, no del mundo. Una vez por combate el jugador puede megaevolucionar a un pokémon y teracristalizar a otro (o al mismo).
+
+- **Megaevolución:** el pokémon debe llevar la Piedra de megaevolución, poder megaevolucionar (tiene fila `MEGA` en `pokemon_form`) y tener una amistad igual o superior a `mega.min_friendship` (160 por defecto). La piedra es una sola y solo se puede equipar a quien puede megaevolucionar. Cambia tipos y/o habilidad y reparte las estadísticas hacia el ataque físico o el especial sin cambiar su suma. En el menú de movimientos aparece el botón MEGA; se marca y se aplica con el movimiento que se elija.
+- **Teracristalización:** el pokémon debe llevar un teracristal. Pasa a ser solo del tipo del cristal hasta el final del combate. Botón TERA en el mismo menú.
+- **Amistad:** empieza en 70; sube 1 con la experiencia de cada combate y 3 al subir de nivel (máximo 255) y se guarda con el pokémon.
+
 ## Quinta generación
 
 Si ya no quedan iniciales, la máquina del inicio abre un compartimento con los alternativos de la tabla `starter_fallback`: Pichu, Eevee y Riolu.

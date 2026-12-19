@@ -36,7 +36,7 @@ namespace MinimapComponent {
         // 'outward' (radianes desde arriba, en sentido horario). La imagen del disco gira con el sol: mediodía con el sol hacia
         // fuera, medianoche con la luna.
         inline void dayNightEar(ImDrawList* dl, const ImVec2& c, float radius, float outward, float sunAngle) {
-            const float rotation = sunAngle - PI * 0.5f;
+            const float rotation = PI * 0.5f - sunAngle; // el disco gira en sentido antihorario: sale por el este (derecha del mapa, con el norte arriba), cruza el cielo y se pone por el oeste
             const float so = std::sin(outward), co = std::cos(outward);
             const float sr = std::sin(rotation), cr = std::cos(rotation);
             const auto place = [&](float x, float y) { return ImVec2(c.x + x * co - y * so, c.y + x * so + y * co); };

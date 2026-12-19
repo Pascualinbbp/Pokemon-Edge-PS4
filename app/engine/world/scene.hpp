@@ -41,6 +41,7 @@
 #include "state/portal.hpp"
 #include "state/professor.hpp"
 #include "state/starterMachine.hpp"
+#include "state/eggIncubator.hpp"
 #include "state/legendFight.hpp"
 #include "spawn/groundSpawn.hpp"
 #include "spawn/groundField.hpp"
@@ -152,7 +153,7 @@ struct Scene {
     Notice notice = Notice::NONE;
     float noticeTime = 0.0f;
     float throwCooldown = 0.0f;
-    float eggMeters = 0.0f;   // metros andados hacia la eclosión del huevo que se incuba (se guarda con la partida)
+    EggIncubator incubator;   // incubadora del inicio: los huevos que hay dentro y su tiempo se guardan con la partida
     bool aimMode = false;     // modo lanzamiento activado con el clic derecho
     CaptureTarget* lockedTarget = nullptr; // objetivo al que está fijada la cámara (nullptr = ninguno)
 
@@ -170,6 +171,7 @@ struct Scene {
         home.createPool(gameData, nodes, plots);
         storage.setFarmSlots(BaseRules::workers(gameData, home.level));
         starterMachine.setup(gameData);
+        incubator.setup(gameData);
         m_legendList.clear();
         for (size_t i = 0; i < gameData.species.size(); ++i) if (gameData.legendary(gameData.species[i])) m_legendList.push_back(static_cast<int>(i));
         trainers.push_back(Trainer("Entrenador Rojo", Trainer::Style::REAL_TIME, -1.0f, 10.0f, { 0.85f, 0.2f, 0.2f }));
@@ -218,6 +220,7 @@ struct Scene {
         if (input.ballSwitch != 0 && !wheel) {
             if (legendMenu) legend.selectedMove = ((legend.selectedMove + input.ballSwitch) % 4 + 4) % 4;
             else if (nearStatue() && !legend.active) legendCycle(input.ballSwitch); // junto a la estatua, las teclas de cambio eligen al legendario
+            else if (nearIncubator()) incubator.selected += input.ballSwitch; // junto a la incubadora, eligen el huevo que se mete
             else if (m_aiming) inventory.cycle(input.ballSwitch);
             else storage.cycleActive(input.ballSwitch); // fuera del modo captura cambia el pokémon que acompaña
         }
@@ -265,6 +268,7 @@ struct Scene {
         world.props.push_back(gate.solid());
         world.props.push_back(farmGate.solid());
         world.props.push_back(oak.solid());
+        world.props.push_back(incubator.solid()); // incubadora de huevos
         world.props.push_back({ { LegendFight::STATUE.x, LegendFight::STATUE.y + LegendFight::STATUE_HALF, LegendFight::STATUE.z }, { LegendFight::STATUE_HALF, LegendFight::STATUE_HALF, LegendFight::STATUE_HALF } }); // estatua de los legendarios
         for (const Physics::World::Box& box : starterMachine.solids()) world.props.push_back(box); // máquina de iniciales (redonda) y el entrenador que pasa
         for (const Trainer& trainer : trainers) world.props.push_back(trainer.solid());
@@ -338,7 +342,7 @@ struct Scene {
         updateFootprints(dt);
         updateStrikes(dt);
         updateWeakTimer(dt);
-        updateEggs();
+        updateEggs(dt);
         updateInteraction();
         m_holdClock = (std::max)(0.0f, m_holdClock - dt);
         const bool hold = input.interactHeld && m_interaction.kind == Interaction::NODE && m_holdClock <= 0.0f; // mantener sigue trabajando el recurso
@@ -452,6 +456,19 @@ struct Scene {
         Logger::logInfo("CAMERA_WATER", text);
     }
 
+    void fillEggHud(GameStatus& s) const {
+        s.eggs.near = nearIncubator();
+        if (!s.eggs.near) return;
+        const std::vector<const Item*> owned = EggRules::owned(*m_data, inventory);
+        if (!owned.empty()) {
+            const int n = static_cast<int>(owned.size());
+            const Item* egg = owned[static_cast<size_t>(((incubator.selected % n) + n) % n)];
+            s.eggs.choice = egg->name + " (x" + std::to_string(inventory.count(egg->id)) + ")";
+            s.eggs.choices = n;
+        }
+        for (const EggIncubator::Slot& slot : incubator.slots) s.eggs.slots.push_back({ slot.busy(), slot.rarity, slot.progress(), slot.total * (1.0f - slot.progress()) });
+    }
+
     void fillLegendHud(GameStatus& s) const {
         s.legend.picking = !legend.active && nearStatue() && !m_legendList.empty();
         if (const PokemonSpecies* choice = legendChoice(); choice && s.legend.picking) s.legend.choice = choice->name;
@@ -485,6 +502,7 @@ struct Scene {
         const Interaction ia = validInteraction();
         GameStatus s;
         fillLegendHud(s);
+        fillEggHud(s);
         s.aimBlend = camera.aimBlend();
         s.loading = loadingFade();
         s.warp = warpCover();
@@ -575,6 +593,9 @@ struct Scene {
         } else if (ia.kind == Interaction::STATUE) {
             s.interactVerb = legend.active ? EXAMINE_VERB : INVOKE_VERB;
             s.interactTarget = &LEGEND_STATUE_NAME;
+        } else if (ia.kind == Interaction::EGGS) {
+            s.interactVerb = INSERT_VERB;
+            s.interactTarget = &INCUBATOR_NAME;
         } else if (ia.kind == Interaction::MACHINE) {
             s.interactVerb = USE_VERB;
             s.interactTarget = &MACHINE_NAME;
@@ -744,6 +765,7 @@ struct Scene {
                 return { StarterMachine::POSITION.x, StarterMachine::POSITION.y + StarterMachine::DECK_HEIGHT + 1.4f, StarterMachine::POSITION.z };
             }
             case Interaction::STATUE:  return { LegendFight::STATUE.x, LegendFight::STATUE.y + 4.4f, LegendFight::STATUE.z };
+            case Interaction::EGGS:    return { EggIncubator::POSITION.x, EggIncubator::POSITION.y + EggIncubator::HEIGHT + 1.2f, EggIncubator::POSITION.z };
             case Interaction::PORTAL:  return above(inFarm() ? farmGate.body : gate.body, Portal::HEIGHT + 0.5f);
             case Interaction::STATION: return { stationPos().x, stationPos().y + 1.9f, stationPos().z };
             case Interaction::WORKTABLE: { const Base::Station& st = home.stations[static_cast<size_t>(ia.index)]; return { st.position.x, st.position.y + 1.2f, st.position.z }; }
@@ -2194,21 +2216,13 @@ struct Scene {
         else if (now && !now->boss && (m_weakAge += dt) >= CompanionRules::WEAK_PROMPT_TIME) m_weakExpired = true;
     }
 
-    // Los huevos eclosionan al andar: se cuentan los metros recorridos (sin saltos de teletransporte) mientras se lleve alguno.
-    void updateEggs() {
-        const DirectX::XMFLOAT3& p = player.body.position;
-        if (m_eggHasLast) {
-            const float dx = p.x - m_eggLast.x, dz = p.z - m_eggLast.z, step = std::sqrt(dx * dx + dz * dz);
-            if (step <= EggRules::MAX_STEP) eggMeters += step;
-        }
-        m_eggLast = p;
-        m_eggHasLast = true;
-        const Item* egg = EggRules::incubating(*m_data, inventory);
-        if (!egg) { eggMeters = 0.0f; return; }
-        if (eggMeters < EggRules::hatchMeters(*m_data, egg->typeId)) return;
-        eggMeters = 0.0f;
-        const PokemonSpecies* species = EggRules::hatch(*m_data, egg->typeId);
-        if (!species || !inventory.take(egg->id, 1)) return;
+    // Los huevos de la incubadora avanzan solos; al terminar nace el pokémon (al equipo o, si no cabe, al PC).
+    void updateEggs(float dt) {
+        for (const int rarity : incubator.update(dt)) hatchEgg(rarity);
+    }
+    void hatchEgg(int rarity) {
+        const PokemonSpecies* species = EggRules::hatch(*m_data, rarity);
+        if (!species) return;
         OwnedPokemon owned;
         owned.speciesId = species->id;
         owned.level = 1;
@@ -2220,6 +2234,23 @@ struct Scene {
         const bool stored = storage.add(owned, sentToPc);
         storage.dexProgress.captured(species->id, owned.shiny, 1);
         showNotice(Notice::INFO, "¡Ha eclosionado un huevo! " + std::string(owned.shiny ? "* " : "") + species->name + (!stored ? " (sin espacio)" : sentToPc ? " (enviado al PC)" : ""));
+    }
+    // Mete en la incubadora el huevo elegido (el que lleva el jugador).
+    void insertEgg() {
+        const std::vector<const Item*> eggs = EggRules::owned(*m_data, inventory);
+        if (eggs.empty()) { showNotice(Notice::INFO, "No llevas ningún huevo para meter en la incubadora"); return; }
+        if (incubator.freeSlot() < 0) { showNotice(Notice::INFO, "La incubadora está llena: espera a que eclosione algún huevo"); return; }
+        const int n = static_cast<int>(eggs.size());
+        const Item* egg = eggs[static_cast<size_t>(((incubator.selected % n) + n) % n)];
+        if (!inventory.take(egg->id, 1) || !incubator.insert(*egg)) return;
+        char text[160];
+        std::snprintf(text, sizeof(text), "%s en la incubadora: eclosionará en %.0f s", egg->name.c_str(), incubator.duration(egg->typeId));
+        showNotice(Notice::INFO, text);
+    }
+    bool nearIncubator() const {
+        if (inFarm() || battle) return false;
+        const float lx = EggIncubator::POSITION.x - player.body.position.x, lz = EggIncubator::POSITION.z - player.body.position.z;
+        return lx * lx + lz * lz <= EggIncubator::REACH * EggIncubator::REACH;
     }
 
     void updateInteraction() {
@@ -2237,6 +2268,10 @@ struct Scene {
         if (!inFarm() && !battle) { // estatua de los legendarios del inicio
             const float lx = LegendFight::STATUE.x - player.body.position.x, lz = LegendFight::STATUE.z - player.body.position.z, d2 = lx * lx + lz * lz;
             if (d2 <= LegendFight::STATUE_REACH * LegendFight::STATUE_REACH && d2 < best) { best = d2; m_interaction = { Interaction::STATUE, 0 }; }
+        }
+        if (nearIncubator()) { // incubadora de huevos del inicio
+            const float ex = EggIncubator::POSITION.x - player.body.position.x, ez = EggIncubator::POSITION.z - player.body.position.z, d2 = ex * ex + ez * ez;
+            if (d2 < best) { best = d2; m_interaction = { Interaction::EGGS, 0 }; }
         }
         const float mx = machine.body.position.x - player.body.position.x, mz = machine.body.position.z - player.body.position.z;
         if (const float d2 = mx * mx + mz * mz; d2 <= machine.reach() * machine.reach() && d2 < best) {
@@ -2411,6 +2446,8 @@ struct Scene {
             if (!starterMachine.talked) showNotice(Notice::INFO, std::string(Professor::NAME) + ": Antes de usar la máquina, ¡habla conmigo!");
             else if (!starterMachine.balls.empty()) { starterPicking = true; starterRequested = true; } // se abre la pantalla con los iniciales que quedan
             else showNotice(Notice::INFO, "La máquina no tiene iniciales");
+        } else if (m_interaction.kind == Interaction::EGGS) {
+            insertEgg();
         } else if (m_interaction.kind == Interaction::STATUE) {
             if (legend.active) showNotice(Notice::INFO, "Ya hay un legendario invocado");
             else startLegend();
@@ -3043,7 +3080,7 @@ struct Scene {
     }
 
     struct Interaction {
-        enum Kind { NONE, CHEST, NODE, GROUND, MACHINE, PORTAL, PROFESSOR, WEAKENED, FRUIT, PLOT, TRAINER, STATION, WORKTABLE, STARTER, STATUE } kind = NONE;
+        enum Kind { NONE, CHEST, NODE, GROUND, MACHINE, PORTAL, PROFESSOR, WEAKENED, FRUIT, PLOT, TRAINER, STATION, WORKTABLE, STARTER, STATUE, EGGS } kind = NONE;
         int index = -1;
     };
 
@@ -3082,6 +3119,8 @@ struct Scene {
     static constexpr const char* USE_VERB = "Usar";
     static constexpr const char* INVOKE_VERB = "Invocar";
     inline static const std::string LEGEND_STATUE_NAME = "estatua de los legendarios";
+    static constexpr const char* INSERT_VERB = "Meter un huevo en la";
+    inline static const std::string INCUBATOR_NAME = "incubadora";
     static constexpr float STARTER_REACH = 2.3f; // distancia (en horizontal) a la que se puede elegir una starterball de la máquina
     static constexpr const char* CHOOSE_VERB = "Elegir";
     static constexpr const char* EXAMINE_VERB = "Examinar";
@@ -3190,7 +3229,7 @@ struct Scene {
     int rivalLevel() const { return (std::clamp)(RandomUtil::integer(m_trainerBase - 1, m_trainerBase + 1), 2, PlayerProgress::MAX_LEVEL); }
     int leadLevel() const { const OwnedPokemon* lead = storage.active(); return lead ? lead->level : 5; }
 
-    static BattleRules::OwnedLike likeOf(const OwnedPokemon& o, int source) { return { o.speciesId, o.level, o.shiny, o.hp, o.heldItemId, o.moves, o.pp, o.ivs, o.evs, o.nature, source, o.abilityId, o.xp, o.variant }; }
+    static BattleRules::OwnedLike likeOf(const OwnedPokemon& o, int source) { return { o.speciesId, o.level, o.shiny, o.hp, o.heldItemId, o.moves, o.pp, o.ivs, o.evs, o.nature, source, o.abilityId, o.xp, o.variant, o.friendship }; }
 
     // Empieza el duelo con un entrenador: en tiempo real (su pokémon sale al mundo y peleamos como contra los salvajes) o por turnos (pantalla propia).
     void startDuel(int index) {
@@ -3427,6 +3466,21 @@ struct Scene {
     std::vector<int> m_legendList;                    // índices (en data().species) de los legendarios que se pueden invocar
 
     public:
+    std::vector<std::string> storeIncubator() const {
+        std::vector<std::string> out;
+        for (const EggIncubator::Slot& s : incubator.slots) if (s.busy()) out.push_back(std::to_string(s.itemId) + ":" + std::to_string(s.elapsed));
+        return out;
+    }
+    void restoreIncubator(const std::vector<std::string>& saved) {
+        incubator.setup(*m_data);
+        for (const std::string& entry : saved) {
+            const size_t colon = entry.find(':');
+            if (colon == std::string::npos) continue;
+            const int id = std::atoi(entry.substr(0, colon).c_str());
+            const float elapsed = static_cast<float>(std::atof(entry.substr(colon + 1).c_str()));
+            if (const Item* egg = m_data->item(id); egg && egg->category == ItemCategory::EGG) incubator.restore(*egg, elapsed);
+        }
+    }
     bool nearStatue() const {
         if (inFarm() || battle) return false;
         const float lx = LegendFight::STATUE.x - player.body.position.x, lz = LegendFight::STATUE.z - player.body.position.z;
@@ -3779,8 +3833,6 @@ struct Scene {
     bool m_concealed = false;              // el jugador está oculto entre matorrales: los pokémon no lo han detectado (sigilo)
     const CaptureTarget* m_weakSeen = nullptr;
     float m_weakAge = 0.0f;
-    DirectX::XMFLOAT3 m_eggLast = { 0.0f, 0.0f, 0.0f }; // dónde estaba el jugador el fotograma anterior (para contar lo que anda con un huevo)
-    bool m_eggHasLast = false;
     bool m_weakExpired = false;
     float m_fruitTimer = 6.0f;
     int m_fruitId = 0;

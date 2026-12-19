@@ -182,4 +182,6 @@ Anterior: [Controles](02-controles.md)  |  [Índice](../README.md)  |  Siguiente
 
 ## Huevos pokémon
 
-Hay un huevo por cada rareza capturable (común, poco común, raro, muy raro, épico y excepcional; el legendario no tiene). Se encuentran en los cofres: los más raros, en los mejores. Con un huevo en la mochila, cada metro andado cuenta para su eclosión; se incuba el de menor rareza que se tenga. Cada punto de rareza pide 250 metros (ajuste `egg.meters_per_rarity`): un huevo común, 250 m; uno excepcional, 1500 m. Al eclosionar sale un pokémon de nivel 1 de esa rareza que sea la primera etapa de su línea. Va al equipo o, si está lleno, al PC. Los metros andados se guardan con la partida.
+Hay un huevo por cada rareza capturable (común, poco común, raro, muy raro, épico y excepcional; el legendario no tiene). Se encuentran en los cofres: los más raros, en los mejores.
+
+Los huevos eclosionan en la incubadora, una máquina situada junto al punto de inicio (de prueba). Tiene tres huecos: se acerca el jugador, elige un huevo de la mochila y lo mete. Cada huevo tarda un tiempo según su rareza: por defecto 8 segundos por punto de rareza (ajuste `egg.incubator_seconds_per_rarity`), valor bajo para poder probarla. Al terminar sale un pokémon de nivel 1 de esa rareza que sea la primera etapa de su línea; va al equipo o, si está lleno, al PC. Los huevos que siguen incubando se guardan con la partida.
