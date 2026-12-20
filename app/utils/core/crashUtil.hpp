@@ -15,6 +15,7 @@
 #include <execinfo.h>
 #endif
 #include "pathsUtil.hpp"
+#include "../platform/platformIo.hpp"
 
 // Registro de los cierres que no pasan por una excepción de C++ (fallo de acceso a memoria, abort, parámetro inválido, bloqueo): escribe
 // en el registro (app/logs/app.log, en PS4 /data/pokemon_edge/logs) qué fallo fue, dónde y qué estaba haciendo el juego (última etapa marcada con stage()), y guarda un
@@ -23,6 +24,7 @@ class CrashUtil {
     public:
     // Instalar una sola vez, lo primero de main.
     static void install() {
+        Platform::bootLog("CrashUtil::install");
         std::set_terminate(&onTerminate);
         for (const int sig : { SIGABRT, SIGSEGV, SIGFPE, SIGILL, SIGBUS }) std::signal(sig, &onSignal);
         std::thread(&watchdog).detach();

@@ -8,6 +8,12 @@
 
 Cada sección describe el cambio respecto a la versión anterior. Los scripts `neon_vNN.sql` se aplican en orden y no se repiten.
 
+## Cambios v87
+
+- Revisión completa: no hay filas duplicadas en ninguna tabla (se comprobó ignorando el id y por significado) ni filas huérfanas.
+- `pokemon_condition` tenía filas sin clave: ahora tiene un índice único por pokémon, tipo y clima.
+- Índices en las columnas de unión más consultadas: `pokemon_move.move_id`, `pokemon_ability.ability_id`, `pokemon_habitat.habitat_id`, `evolution.from_id` y `to_id`, `pokemon.generation_id` y `pokemon.rarity_id`.
+
 ## Cambios v86
 
 - Generaciones 6 a 9 (Kalos, Alola, Galar y Paldea): 267 especies nuevas (ids 623 a 1006; Gimmighoul es el 999 y Gholdengo el 1000) y 12 iniciales nuevos.

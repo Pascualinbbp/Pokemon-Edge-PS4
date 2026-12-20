@@ -457,8 +457,8 @@ struct Scene {
     }
 
     void fillEggHud(GameStatus& s) const {
-        s.eggs.near = nearIncubator();
-        if (!s.eggs.near) return;
+        s.eggs.inReach = nearIncubator();
+        if (!s.eggs.inReach) return;
         const std::vector<const Item*> owned = EggRules::owned(*m_data, inventory);
         if (!owned.empty()) {
             const int n = static_cast<int>(owned.size());

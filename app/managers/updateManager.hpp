@@ -12,7 +12,7 @@
 // Quien actualiza solo llama a report(); la interfaz lo muestra sola.
 class UpdateManager {
     public:
-    enum class Phase { IDLE, DOWNLOADING, READY, FAILED }; // READY: el .pkg ya está en /data/pkg esperando a que se instale
+    enum class Phase { IDLE, CHECKING, DOWNLOADING, READY, LATEST, FAILED }; // READY: el .pkg ya está en /data/pkg esperando a que se instale
 
     struct Snapshot {
         Phase phase = Phase::IDLE;
@@ -34,9 +34,16 @@ class UpdateManager {
 
     // Comprueba la versión remota (bloquea unos instantes, con tiempo límite de red). Si hay una nueva, lanza la descarga en un
     // hilo aparte y deja el estado en DOWNLOADING: la ventana arranca mostrando solo la pantalla de actualización.
+    // En PS4 el juego no se actualiza solo al arrancar (ni usa la red): la comprobación la pide el jugador con "BUSCAR ACTUALIZACIÓN".
     static void startIfAvailable() {
-        Logger::logInfo("UPDATE_MANAGER", "Verificando si existe una nueva versión disponible (en segundo plano)...");
-        std::thread(&UpdateManager::check).detach(); // la consola no debe esperar a la red para enseñar el juego
+        Logger::logInfo("UPDATE_MANAGER", "PS4: sin comprobación automática al arrancar; se busca desde el menú.");
+    }
+
+    // Busca una versión nueva en las releases de GitHub (en un hilo aparte) y, si la hay, descarga el .pkg a /data/pkg.
+    static void checkNow() {
+        if (snapshot().phase != Phase::IDLE) return;
+        report(Phase::CHECKING, -1.0f, "Consultando las releases de GitHub...");
+        std::thread(&UpdateManager::check).detach();
     }
 
     private:
@@ -44,18 +51,15 @@ class UpdateManager {
         try {
             const std::string localVer = UpdateUtil::getLocalVersionString();
             const std::string remoteVer = UpdateUtil::fetchRemoteVersionString();
-            if (remoteVer.empty()) {
-                Logger::logError("UPDATE_MANAGER", "Error de red: No se pudo obtener version.json remoto.");
-                return;
-            }
+            if (remoteVer.empty()) return fail("No se pudo consultar GitHub. Comprueba la conexión de la consola.");
             Logger::logInfo("UPDATE_MANAGER", "Versión local: " + localVer + " | Versión remota: " + remoteVer);
-            if (localVer == remoteVer) return;
+            if (localVer == remoteVer) { report(Phase::LATEST, 1.0f, "Versión instalada: v" + localVer); return; }
 
             const std::string version = "v" + localVer + "  ->  v" + remoteVer;
             report(Phase::DOWNLOADING, 0.0f, version);
             install(version); // ya estamos en un hilo aparte
         } catch (const std::exception& e) {
-            Logger::logError("UPDATE_MANAGER", std::string("No se pudo verificar versión: ") + e.what());
+            fail(std::string("No se pudo verificar la versión: ") + e.what());
         }
     }
 
@@ -72,6 +76,7 @@ class UpdateManager {
         const float p = std::clamp(progress, 0.0f, 1.0f);
         switch (phase) {
             case Phase::DOWNLOADING: return p;
+            case Phase::LATEST:      return 1.0f;
             case Phase::READY:       return 1.0f;
             default:                 return 0.0f;
         }

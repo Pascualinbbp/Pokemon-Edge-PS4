@@ -290,7 +290,7 @@ namespace HudComponent {
         // Incubadora de huevos del inicio: huevo elegido y estado de cada hueco, mientras se está junto a ella.
         inline void drawEggs(ImDrawList* dl, const GameStatus& status, InputDevice device) {
             const GameStatus::EggHud& e = status.eggs;
-            if (!e.near || status.legend.active) return;
+            if (!e.inReach || status.legend.active) return;
             const ImVec2 screen = ImGui::GetIO().DisplaySize;
             const bool pad = device != InputDevice::KEYBOARD_MOUSE;
             const float w = 520.0f, h = 128.0f;

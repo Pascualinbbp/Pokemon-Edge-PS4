@@ -21,6 +21,10 @@ namespace UpdateComponent {
                 case UpdateManager::Phase::DOWNLOADING: return "Descargando actualización...";
                 case UpdateManager::Phase::READY:       return "Actualización descargada";
                 case UpdateManager::Phase::FAILED:      return "No se pudo actualizar";
+#if defined(__ORBIS__)
+                case UpdateManager::Phase::CHECKING:    return "Buscando actualización...";
+                case UpdateManager::Phase::LATEST:      return "Ya tienes la última versión";
+#endif
                 default:                                return "";
             }
         }
@@ -57,7 +61,12 @@ namespace UpdateComponent {
             return;
         }
 
-        const bool failed = update.phase == UpdateManager::Phase::FAILED;
+        const bool error = update.phase == UpdateManager::Phase::FAILED;
+#if defined(__ORBIS__)
+        const bool failed = error || update.phase == UpdateManager::Phase::LATEST; // pantallas que solo informan y se cierran con CONTINUAR
+#else
+        const bool failed = error;
+#endif
         const bool ready = update.phase == UpdateManager::Phase::READY;
         GuiLayout::beginAt(0.28f);
         GuiLayout::centeredText("ACTUALIZANDO");
@@ -67,7 +76,7 @@ namespace UpdateComponent {
         detail::spinner(ImGui::GetWindowDrawList(), ImVec2(p.x + ImGui::GetWindowSize().x * 0.5f, p.y + 40.0f), !failed && !ready);
         ImGui::Dummy(ImVec2(0.0f, 90.0f));
 
-        GuiLayout::centeredText(detail::phaseText(update.phase), failed ? GuiStyle::DANGER : GuiStyle::FOREGROUND);
+        GuiLayout::centeredText(detail::phaseText(update.phase), error ? GuiStyle::DANGER : GuiStyle::FOREGROUND);
         GuiLayout::gap(GuiLayout::GAP_SMALL);
 
         if (!failed && !ready) {

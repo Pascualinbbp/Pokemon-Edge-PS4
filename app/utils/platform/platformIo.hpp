@@ -17,18 +17,19 @@
 #include <orbis/VideoOut.h>
 #include <orbis/Pad.h>
 #include <orbis/UserService.h>
+#include <sys/stat.h>
 #elif defined(POKEMON_EDGE_SDL)
 #include <SDL.h>
 #endif
 
 namespace Platform {
-    // Registro de arranque: /data/pokemon_edge_boot.log (en la raíz de /data, para leerlo por FTP aunque no exista ninguna carpeta del juego).
+    // Registro de arranque: /data/pokemon_edge/boot.log (la carpeta se crea aquí mismo si no existe).
     // Se escribe línea a línea con volcado inmediato, así queda constancia hasta del último paso antes de un cierre.
     inline void bootLog(const char* text) {
 #if defined(__ORBIS__)
         static FILE* file = nullptr; static bool tried = false;
         static const auto start = std::chrono::steady_clock::now();
-        if (!tried) { tried = true; file = std::fopen("/data/pokemon_edge_boot.log", "a"); if (file) std::fprintf(file, "\n===== arranque =====\n"); }
+        if (!tried) { tried = true; mkdir("/data/pokemon_edge", 0777); file = std::fopen("/data/pokemon_edge/boot.log", "a"); if (file) std::fprintf(file, "\n===== arranque =====\n"); }
         if (!file) return;
         const double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
         std::fprintf(file, "[%8.3f] %s\n", s, text);
