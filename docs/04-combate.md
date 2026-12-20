@@ -25,7 +25,7 @@ Una sola fórmula (`ExperienceRules`) para todo: más experiencia cuanto más ni
 `Steering::avoid` (tres rayos) lo usan el compañero y los salvajes/pokémon de entrenadores al ir hacia su rival: rodean lo que haya de por medio.
 
 ## Tienda
-El Tendero (junto al inicio) abre la tienda: pestañas COMPRAR / VENDER, categorías a la izquierda, cantidad elegida en un diálogo (VENDER TODO vende todo). Vende los objetos del apartado «Pokémon» con `buy_price > 0` (un precio 0 los excluye: Honor Ball, Starter Ball, Shiny Ball) y compra lo que tenga `sell_price > 0`. Regalos por compra: `item.gift_every` / `gift_reward_id`.
+El Tendero (junto al inicio) abre la tienda: pestañas COMPRAR / VENDER, categorías a la izquierda, cantidad elegida en un diálogo (VENDER TODO vende todo). Vende los objetos del apartado «Pokémon» con `buy_price > 0` (un precio 0 los excluye: Honor Ball, Starter Ball, Shiny Ball) y compra lo que tenga `sell_price > 0`. Regalos por compra: `item_gift`.
 
 ## Coco
 `assets/models/fruits/coconut.glb` (nodos `mitad_a` y `mitad_b`, sin reescalar). Un coco puede partirse al caer del árbol (12 %) o cuando un pokémon se lo come; cada mitad es un cuerpo físico propio y es el objeto «Mitad de coco» (material nuevo), que se recoge. Sonido: `assets/audio/sfx/coconut_break.wav`.

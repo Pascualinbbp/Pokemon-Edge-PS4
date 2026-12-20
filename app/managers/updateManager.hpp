@@ -7,12 +7,13 @@
 #include <thread>
 #include "../utils/network/updateUtil.hpp"
 #include "../utils/core/loggerUtil.hpp"
+#include "../utils/platform/pkgInstaller.hpp"
 
 // Estado de la actualización de la aplicación, compartido entre el hilo que la ejecuta y la pantalla de actualización.
 // Quien actualiza solo llama a report(); la interfaz lo muestra sola.
 class UpdateManager {
     public:
-    enum class Phase { IDLE, CHECKING, DOWNLOADING, READY, LATEST, FAILED }; // READY: el .pkg ya está en /data/pkg esperando a que se instale
+    enum class Phase { IDLE, DOWNLOADING, READY, FAILED }; // READY: el sistema de la consola ya está instalando el .pkg descargado
 
     struct Snapshot {
         Phase phase = Phase::IDLE;
@@ -32,18 +33,15 @@ class UpdateManager {
         return state();
     }
 
-    // Comprueba la versión remota (bloquea unos instantes, con tiempo límite de red). Si hay una nueva, lanza la descarga en un
-    // hilo aparte y deja el estado en DOWNLOADING: la ventana arranca mostrando solo la pantalla de actualización.
-    // En PS4 el juego no se actualiza solo al arrancar (ni usa la red): la comprobación la pide el jugador con "BUSCAR ACTUALIZACIÓN".
+    // En PS4 la consola se encarga de instalar: el juego busca una versión nueva en las releases de GitHub UNA vez, en un hilo aparte y
+    // pasado un rato desde que arranca (nada de red mientras carga). Si la hay, descarga el .pkg y se lo da al instalador del sistema,
+    // que lo muestra en sus Notificaciones y Descargas y deja a GoldHEN instalarlo. No hay que pulsar nada.
     static void startIfAvailable() {
-        Logger::logInfo("UPDATE_MANAGER", "PS4: sin comprobación automática al arrancar; se busca desde el menú.");
-    }
-
-    // Busca una versión nueva en las releases de GitHub (en un hilo aparte) y, si la hay, descarga el .pkg a /data/pkg.
-    static void checkNow() {
-        if (snapshot().phase != Phase::IDLE) return;
-        report(Phase::CHECKING, -1.0f, "Consultando las releases de GitHub...");
-        std::thread(&UpdateManager::check).detach();
+        Logger::logInfo("UPDATE_MANAGER", "PS4: búsqueda de actualización en segundo plano tras el arranque.");
+        std::thread([] {
+            std::this_thread::sleep_for(std::chrono::seconds(20));
+            check();
+        }).detach();
     }
 
     private:
@@ -51,15 +49,15 @@ class UpdateManager {
         try {
             const std::string localVer = UpdateUtil::getLocalVersionString();
             const std::string remoteVer = UpdateUtil::fetchRemoteVersionString();
-            if (remoteVer.empty()) return fail("No se pudo consultar GitHub. Comprueba la conexión de la consola.");
+            if (remoteVer.empty()) { Logger::logInfo("UPDATE_MANAGER", "Sin respuesta de GitHub: se omite la búsqueda."); return; }
             Logger::logInfo("UPDATE_MANAGER", "Versión local: " + localVer + " | Versión remota: " + remoteVer);
-            if (localVer == remoteVer) { report(Phase::LATEST, 1.0f, "Versión instalada: v" + localVer); return; }
+            if (localVer == remoteVer) return;
 
             const std::string version = "v" + localVer + "  ->  v" + remoteVer;
             report(Phase::DOWNLOADING, 0.0f, version);
             install(version); // ya estamos en un hilo aparte
         } catch (const std::exception& e) {
-            fail(std::string("No se pudo verificar la versión: ") + e.what());
+            Logger::logError("UPDATE_MANAGER", std::string("No se pudo verificar la versión: ") + e.what());
         }
     }
 
@@ -76,7 +74,6 @@ class UpdateManager {
         const float p = std::clamp(progress, 0.0f, 1.0f);
         switch (phase) {
             case Phase::DOWNLOADING: return p;
-            case Phase::LATEST:      return 1.0f;
             case Phase::READY:       return 1.0f;
             default:                 return 0.0f;
         }
@@ -101,6 +98,9 @@ class UpdateManager {
         });
         if (!downloaded) return fail("No se pudo descargar la actualización.");
         Logger::logInfo("UPDATE_MANAGER", "Paquete descargado en " + PathsUtil::TEMP_PKG_PATH.string());
+        std::string error;
+        if (!PkgInstaller::install(PathsUtil::TEMP_PKG_PATH.string(), error)) return fail(error + " El paquete queda en " + PathsUtil::TEMP_PKG_PATH.string() + ".");
+        Logger::logInfo("UPDATE_MANAGER", "Instalación entregada al sistema de la PS4.");
         report(Phase::READY, 1.0f, version);
     }
 

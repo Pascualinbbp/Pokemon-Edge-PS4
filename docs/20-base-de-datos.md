@@ -16,7 +16,8 @@ Los datos de juego viven en **Neon (PostgreSQL)**. En cada compilación, GitHub 
 | `ability` | `id`, `name`, `description`, `effect_id` | Habilidades de los pokémon |
 | `rarity` | `id`, `name`, `spawn_weight`, `xp_multiplier` | Rareza de pokémon y cofres (probabilidad de aparecer y experiencia) |
 | `category` | `id`, `name` | Pestaña de la mochila (objetos, materiales y herramientas) |
-| `item` | `id`, `name`, `description`, `category_id`, `effect_id`, `buy_price`, `sell_price`, `gift_every`, `gift_reward_id` | Objetos con efecto: pokéballs, medicinas, entrenamiento y piedras evolutivas. `gift_*`: la tienda regala esa recompensa cada tantas unidades compradas |
+| `item` | `id`, `name`, `description`, `category_id`, `effect_id`, `buy_price`, `sell_price` | Objetos con efecto: pokéballs, medicinas, entrenamiento y piedras evolutivas |
+| `item_gift` | `item_id`, `every`, `reward_id` | La tienda regala esa recompensa cada `every` unidades compradas del objeto |
 | `material` | `id`, `name`, `description`, `category_id`, `color`, `buy_price`, `sell_price` | Recursos que se sacan del mundo |
 | `tool`, `tool_level`, `tool_upgrade` | | Herramientas, sus niveles y los materiales que cuesta mejorarlas |
 | `skill` | `id`, `name`, `description`, `animation` | Habilidad de recolección (talar, picar, regar…) |
@@ -28,7 +29,7 @@ Los datos de juego viven en **Neon (PostgreSQL)**. En cada compilación, GitHub 
 | `move_tag_link` | `move_id`, `tag_id` | n:m movimiento–etiqueta |
 | `pokemon_form` | `pokemon_id`, `form`, `name`, `selection`, `partner_type_id`, `type1_id`, `type2_id`, `hp`..`speed` | Formas de una misma especie. `RANDOM`: se elige al generar el ejemplar y trae sus propias estadísticas (Tyrogue). `MEGA`: megaevolución de combate (tipos, habilidad en `ability_id` y estadísticas con la misma suma). `PARTNER`: la habilidad Cambio de Forma la adopta según el tipo del compañero en combates dobles (Rotom) |
 | `chest` | `id`, `name`, `rarity_id`, `reward_id` | Cofres |
-| `dex_milestone` | `id`, `kind`, `threshold`, `species_id`, `description`, `progress`, `reward_id` | Hitos de la Pokédex (la experiencia que dan está en `reward`) |
+| `dex_milestone` | `id`, `kind`, `threshold`, `description`, `progress`, `reward_id` | Hitos de la Pokédex (la experiencia que dan está en `reward`) |
 | `generation` | `id`, `name`, `region` | Generación de cada pokémon |
 | `pokemon`, `evolution`, `pokemon_habitat`, `pokemon_ecotone`, `pokemon_condition` | | Especies y sus tablas secundarias. `evolution`: `from_id`, `to_id`, `method`, `level`, `item_id` (piedra) |
 | `type`, `type_matchup` | `type.color` | Tipos y fortalezas / debilidades |

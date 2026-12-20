@@ -69,8 +69,8 @@ class ItemDao {
     }
 
     static constexpr const char* SELECT_ITEMS =
-        "SELECT i.id, i.name, i.description, i.category_id, c.name AS category, i.buy_price, i.sell_price, i.gift_every, i.gift_reward_id, "
+        "SELECT i.id, i.name, i.description, i.category_id, c.name AS category, i.buy_price, i.sell_price, g.every AS gift_every, g.reward_id AS gift_reward_id, "
         "e.kind, e.type_id, e.multiplier, e.shiny_multiplier, e.amount, e.color "
-        "FROM item i JOIN category c ON c.id = i.category_id LEFT JOIN effect e ON e.id = i.effect_id ORDER BY i.id;";
+        "FROM item i JOIN category c ON c.id = i.category_id LEFT JOIN effect e ON e.id = i.effect_id LEFT JOIN item_gift g ON g.item_id = i.id ORDER BY i.id;";
     static constexpr const char* SELECT_CATEGORIES = "SELECT id, name, section FROM category ORDER BY id;";
 };

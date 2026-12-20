@@ -1,11 +1,20 @@
 #pragma once
 #include <algorithm>
+#include <unordered_map>
+#include <unordered_set>
 #include <vector>
 #include "../models/pokemon/pokemonSpecies.hpp"
 #include "../utils/core/loggerUtil.hpp"
 #include "daoRow.hpp"
 
 class PokemonSpeciesDao {
+    // Búsqueda de especie por id en O(1): las tablas hijas tienen miles de filas y recorrer todas las especies por cada una tardaba segundos en PS4.
+    struct Index {
+        std::unordered_map<int, PokemonSpecies*> byId;
+        explicit Index(std::vector<PokemonSpecies>& species) { byId.reserve(species.size() * 2); for (PokemonSpecies& entry : species) byId.emplace(entry.id, &entry); }
+        PokemonSpecies* find(int id) const { const auto it = byId.find(id); return it == byId.end() ? nullptr : it->second; }
+    };
+
     public:
     std::vector<PokemonSpecies> findAll() const {
         std::vector<PokemonSpecies> species;
@@ -46,11 +55,11 @@ class PokemonSpeciesDao {
     private:
     // Habilidades posibles de cada especie (tabla pokemon_ability).
     static void loadAbilityPools(std::vector<PokemonSpecies>& species) {
+        const Index index(species);
         for (const auto& row : SqliteUtil::executeSelect("SELECT pokemon_id, ability_id FROM pokemon_ability ORDER BY pokemon_id, ability_id;")) {
-            for (PokemonSpecies& entry : species) {
-                if (entry.id != DaoRow::integer(row, "pokemon_id")) continue;
+            if (PokemonSpecies* found = index.find(DaoRow::integer(row, "pokemon_id"))) {
+                PokemonSpecies& entry = *found;
                 entry.abilityPool.push_back(DaoRow::integer(row, "ability_id"));
-                break;
             }
         }
     }
@@ -115,13 +124,13 @@ class PokemonSpeciesDao {
     }
 
     static void loadEvolutions(std::vector<PokemonSpecies>& species) {
+        const Index index(species);
         for (const auto& row : SqliteUtil::executeSelect("SELECT from_id, to_id, method, level, item_id, condition FROM evolution ORDER BY id;")) {
-            for (PokemonSpecies& entry : species) {
-                if (entry.id != DaoRow::integer(row, "from_id")) continue;
+            if (PokemonSpecies* found = index.find(DaoRow::integer(row, "from_id"))) {
+                PokemonSpecies& entry = *found;
                 entry.evolutions.push_back({ DaoRow::integer(row, "to_id"), Evolution::parse(DaoRow::text(row, "method")),
                                              DaoRow::integer(row, "level"), DaoRow::integer(row, "item_id") > 0 ? DaoRow::integer(row, "item_id") : -1,
                                              Evolution::parseCondition(DaoRow::text(row, "condition")) });
-                break;
             }
         }
     }
@@ -129,11 +138,12 @@ class PokemonSpeciesDao {
     // Formas únicas de una especie (tabla pokemon_form). 'RANDOM': otra distribución de estadísticas con la que nace un ejemplar al azar (Tyrogue).
     // 'PARTNER': forma que adopta según el tipo de su compañero en dobles, con sus tipos (Rotom).
     static void loadVariants(std::vector<PokemonSpecies>& species) {
+        const Index index(species);
         for (const auto& row : SqliteUtil::executeSelect("SELECT pokemon_id, name, selection, COALESCE(partner_type_id, 0) AS partner_type_id, COALESCE(type1_id, 0) AS type1_id, COALESCE(type2_id, 0) AS type2_id, "
                                                          "COALESCE(ability_id, 0) AS ability_id, COALESCE(hp, 0) AS hp, COALESCE(attack, 0) AS attack, COALESCE(sp_attack, 0) AS sp_attack, COALESCE(defense, 0) AS defense, COALESCE(sp_defense, 0) AS sp_defense, COALESCE(speed, 0) AS speed "
                                                          "FROM pokemon_form ORDER BY pokemon_id, form;")) {
-            for (PokemonSpecies& entry : species) {
-                if (entry.id != DaoRow::integer(row, "pokemon_id")) continue;
+            if (PokemonSpecies* found = index.find(DaoRow::integer(row, "pokemon_id"))) {
+                PokemonSpecies& entry = *found;
                 if (DaoRow::text(row, "selection") == "MEGA") {
                     entry.hasMega = true;
                     if (DaoRow::integer(row, "type1_id") > 0) entry.mega.types.push_back(DaoRow::integer(row, "type1_id"));
@@ -152,28 +162,25 @@ class PokemonSpeciesDao {
                     entry.variants.push_back({ DaoRow::integer(row, "hp"), DaoRow::integer(row, "attack"), DaoRow::integer(row, "sp_attack"),
                                                DaoRow::integer(row, "defense"), DaoRow::integer(row, "sp_defense"), DaoRow::integer(row, "speed") });
                 }
-                break;
             }
         }
     }
 
     // Movimientos que aprende cada especie y a qué nivel (tabla pokemon_move).
     static void loadLearnsets(std::vector<PokemonSpecies>& species) {
+        const Index index(species);
         for (const auto& row : SqliteUtil::executeSelect("SELECT pokemon_id, move_id, level FROM pokemon_move ORDER BY pokemon_id, level, move_id;")) {
-            for (PokemonSpecies& entry : species) {
-                if (entry.id != DaoRow::integer(row, "pokemon_id")) continue;
+            if (PokemonSpecies* found = index.find(DaoRow::integer(row, "pokemon_id"))) {
+                PokemonSpecies& entry = *found;
                 entry.learnset.push_back({ DaoRow::integer(row, "move_id"), DaoRow::integer(row, "level") });
-                break;
             }
         }
     }
 
     // Dónde y cuándo aparece cada pokémon (testing/sql/habitat.sql). Su rareza es la suma de sus pesos en los hábitats.
     static void loadSpawnProfiles(std::vector<PokemonSpecies>& species) {
-        const auto find = [&](const SqliteUtil::Row& row) -> PokemonSpecies* {
-            for (PokemonSpecies& entry : species) if (entry.id == DaoRow::integer(row, "pokemon_id")) return &entry;
-            return nullptr;
-        };
+        const Index index(species);
+        const auto find = [&](const SqliteUtil::Row& row) -> PokemonSpecies* { return index.find(DaoRow::integer(row, "pokemon_id")); };
         for (PokemonSpecies& entry : species) entry.spawnWeight = 0.0f;
         for (const auto& row : SqliteUtil::executeSelect("SELECT pokemon_id, habitat_id, base_weight FROM pokemon_habitat;")) {
             if (PokemonSpecies* entry = find(row)) {
@@ -194,9 +201,9 @@ class PokemonSpeciesDao {
             entry->spawn.conditions.push_back({ type, DaoRow::integer(row, "weather_id"), DaoRow::real(row, "multiplier") });
         }
         // Los que solo se consiguen evolucionando con un objeto (mineral) no viven salvajes en el mundo.
-        std::vector<int> byItem;
-        for (const PokemonSpecies& entry : species) for (const Evolution& evolution : entry.evolutions) if (evolution.method == Evolution::Method::STONE || evolution.method == Evolution::Method::TRADE) byItem.push_back(evolution.toId);
-        const auto isByItem = [&](int id) { return std::find(byItem.begin(), byItem.end(), id) != byItem.end(); };
+        std::unordered_set<int> byItem;
+        for (const PokemonSpecies& entry : species) for (const Evolution& evolution : entry.evolutions) if (evolution.method == Evolution::Method::STONE || evolution.method == Evolution::Method::TRADE) byItem.insert(evolution.toId);
+        const auto isByItem = [&](int id) { return byItem.count(id) != 0; };
         for (PokemonSpecies& entry : species) {
             if (!isByItem(entry.id)) continue;
             entry.spawn.habitats.clear();

@@ -8,7 +8,9 @@
 
 El juego compara el `data/version.json` empaquetado en el `.pkg` con el `version.json` de la última release de [Pokemon-Edge-PS4](https://github.com/Pascualinbbp/Pokemon-Edge-PS4/releases).
 
-En PS4 no se actualiza solo al arrancar y no usa la red al iniciar: la comprobación la pide el jugador con el botón BUSCAR ACTUALIZACIÓN del menú principal. Con una versión nueva se descarga el paquete; si ya se tiene la última, lo dice. La consola no consulta GitHub por su cuenta: su "buscar actualización" de los juegos solo mira los servidores de Sony, así que no vale para este paquete.
+En PS4 el juego no tiene botón de actualización ni muestra pantallas. Veinte segundos después de arrancar, en segundo plano y sin avisar, consulta la última release en GitHub. Si hay una versión nueva, descarga el paquete y se lo entrega al instalador del propio sistema (BGFT), el mismo que usa GoldHEN. La instalación aparece en Notificaciones y en Descargas de la PS4 con su barra de progreso. Al terminar, se reinicia el juego.
+
+La opción de buscar actualización de la consola solo consulta los servidores de Sony, no se puede redirigir a GitHub sin cambiar el DNS de la consola. Por eso la comprobación la hace el juego, pero la descarga y la instalación las hace el sistema.
 
 En Windows, el juego sí comprueba la versión al arrancar. Si hay una nueva, el menú ofrece descargarla:
 

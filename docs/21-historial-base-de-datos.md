@@ -84,6 +84,11 @@ Este script reúne lo que faltaba de v80 y v81 en bases que no los tenían.
 - Etiqueta de movimiento `Carga` (id 12): Rayo Solar carga un turno y golpea en el siguiente (sin carga con sol).
 - Whismur, Loudred y Exploud: hada/sonido. Sin arbustos de bayas en cuevas. Estadísticas por fase renormalizadas y comprobadas (320/380/440/560).
 
+### Cambios v88
+- Nueva tabla `item_gift`: el regalo por compra lo tenía 1 objeto de 67 y ocupaba dos columnas en `item`.
+- Eliminadas `ability.priority` (valía 0 en todas las filas) y `dex_milestone.species_id` (vacía).
+- Carga de especies sin búsquedas lineales: cada fila de hábitats, movimientos, habilidades y evoluciones se asigna a su especie directamente.
+
 ---
 
 Anterior: [Base de datos](20-base-de-datos.md)  |  [Índice](../README.md)  |  Siguiente: [Compilación y releases](30-compilacion.md)
