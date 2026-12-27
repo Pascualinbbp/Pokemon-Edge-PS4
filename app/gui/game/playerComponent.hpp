@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdio>
+#include <string>
 #include "imgui.h"
 #include "../gameState.hpp"
 #include "../style/guiCards.hpp"
@@ -11,13 +12,13 @@
 // Menú del jugador (tecla del menú): nivel, experiencia, medallas y pokémonedas, con accesos a la mochila, los
 // pokémon, la Pokédex y la tabla de tipos. ESC o el botón de volver cierran la pantalla.
 namespace PlayerComponent {
-    inline void render(GameState& state, GameState back, const PlayerProgress& progress, const Inventory& inventory) {
+    inline void render(GameState& state, GameState back, const PlayerProgress& progress, const Inventory& inventory, const std::string& playerName) {
         ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0.0f, 0.0f), ImGui::GetIO().DisplaySize, IM_COL32(0, 0, 0, 170));
         const ImVec2 screen = ImGui::GetIO().DisplaySize;
         ImDrawList* dl = ImGui::GetWindowDrawList();
         constexpr float MARGIN = 48.0f;
         if (GuiCards::backButton(ImVec2(MARGIN, MARGIN - 8.0f)) || GuiInput::backPressed()) state = back;
-        GuiCards::text(dl, ImVec2(MARGIN + 140.0f, MARGIN - 6.0f), IM_COL32(255, 255, 255, 255), "JUGADOR", 1.6f);
+        GuiCards::text(dl, ImVec2(MARGIN + 140.0f, MARGIN - 6.0f), IM_COL32(255, 255, 255, 255), playerName.empty() ? "JUGADOR" : playerName.c_str(), 1.6f);
 
         const float width = (std::min)(640.0f, screen.x - MARGIN * 2.0f);
         const ImVec2 pos((screen.x - width) * 0.5f, MARGIN + 60.0f);

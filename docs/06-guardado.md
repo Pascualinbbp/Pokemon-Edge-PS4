@@ -67,3 +67,5 @@ Cada autoguardado muestra el aviso `Guardando...` durante unos segundos.
 ---
 
 Anterior: [Pokémon: estadísticas, niveles y movimientos](05-pokemon.md)  |  [Índice](../README.md)  |  Siguiente: [Actualizaciones](07-actualizaciones.md)
+
+- v92: la partida guarda también el nombre del personaje y si es chico o chica (`player.name`, `player.female`; el nombre va además en el resumen de la ranura). Las partidas antiguas sin nombre usan «Entrenador».

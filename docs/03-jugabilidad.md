@@ -192,3 +192,14 @@ Los huevos eclosionan en la incubadora, una máquina situada junto al punto de i
 - **Incubadora**: es una estación (`station_type` rol `INCUBATOR`) que se construye en la base; funciona igual que antes. Sin construir, no existe.
 - **Semillas**: ya no salen al cosechar. Se compran en la Tienda de la base, junto al portal de la granja (por ahora solo vende la categoría Semillas; ahí irán más cosas); los recolectores resiembran con las semillas del inventario.
 - Sombras: un único mapa (atlas) con sol/luna y, bajo tierra, la lámpara más cercana como luz puntual.
+
+## Parcelas únicas, PC en la base y personaje (v92)
+- La parcela de cultivo (2 x 2 casillas) y la de árboles (4 x 4) son una sola pieza con un único hueco: subirlas de nivel no añade huecos, sino que desbloquea cultivos y árboles nuevos (`plantable.min_level`), más cosecha y menos tiempo, igual que la mina con sus materiales.
+- Hay dos PC: el de siempre fuera y otro dentro de la base, junto a la estación de la base, para gestionar los pokémon sin salir.
+- Antes de generar el mundo de una partida nueva hay un menú de personaje (nombre y chico/chica). El nombre se guarda en la partida y se usa en el menú del jugador, en la lista de partidas y en lo que dice el Profesor Oak.
+- La pantalla de carga muestra una pokéball que se abre en anillos y se vuelve a cerrar.
+- Agua termal: el tipo de agua de la lava va en un código aparte, para que al mezclarse en la orilla con el agua termal nunca salga la textura de la lava.
+
+### Intro y nombre del personaje (v92)
+- Al arrancar se reproduce `assets/video/intro.pev` (vídeo MJPEG propio, 24 fps) con `assets/audio/intro.wav` antes del título; se salta con Enter/Espacio/Esc/clic/mando tras 0,8 s. El vídeo omite los segundos 22–29 del original con fundido cruzado entre 21 y 30.
+- Pantalla de personaje: PC escribe el nombre con el teclado físico; en PS4 se abre el teclado integrado del sistema (`sceImeDialog`, enlazado con `-lSceImeDialog -lSceCommonDialog`).

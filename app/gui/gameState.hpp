@@ -23,7 +23,9 @@ enum class GameState {
     PC,            // PC de la máquina del inicio: único sitio donde se cambian pokémon entre equipo y PC (la partida queda congelada)
     BASE,          // estación de la base: subir de nivel y construir (la partida queda congelada)
     BUILD,         // modo construcción de la base (cámara cenital libre; la partida sigue)
-    UPDATING       // actualización de la aplicación en curso
+    UPDATING,      // actualización de la aplicación en curso
+    INTRO,         // vídeo de introducción al arrancar, antes del título
+    CHARACTER      // personalización del personaje (nombre y sexo) antes de crear la partida nueva
 };
 
 // Estados en los que la escena 3D se dibuja de fondo.
@@ -39,7 +41,7 @@ constexpr bool isFullscreen(GameState state) {
 
 // Estados que se redibujan continuamente; el resto solo con eventos.
 constexpr bool isAnimated(GameState state) {
-    return state == GameState::TITLE_SCREEN || state == GameState::LOADING || state == GameState::PLAYING || state == GameState::BUILD || state == GameState::UPDATING || state == GameState::STARTER || state == GameState::BATTLE;
+    return state == GameState::TITLE_SCREEN || state == GameState::LOADING || state == GameState::PLAYING || state == GameState::BUILD || state == GameState::UPDATING || state == GameState::STARTER || state == GameState::BATTLE || state == GameState::CHARACTER || state == GameState::INTRO;
 }
 
 // Nombre de cada pantalla (registro y etapa del informe de cierres).
@@ -68,6 +70,8 @@ inline const char* gameStateName(GameState state) {
         case GameState::BASE: return "BASE";
         case GameState::BUILD: return "BUILD";
         case GameState::UPDATING: return "UPDATING";
+        case GameState::CHARACTER: return "CHARACTER";
+        case GameState::INTRO: return "INTRO";
     }
     return "?";
 }

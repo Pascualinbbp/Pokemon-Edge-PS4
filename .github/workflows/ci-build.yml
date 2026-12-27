@@ -91,7 +91,7 @@ jobs:
           echo main.cpp >> sources.txt
           while read -r f; do echo "clang++ $CXXFLAGS -o build/obj/$(echo $f | tr / _).o $f"; done < sources.txt | xargs -P "$(nproc)" -I{} sh -c "{}" || exit 1
           ld.lld -m elf_x86_64 -pie --script "$TC/link.x" --eh-frame-hdr -L"$TC/lib" \
-            -lc -lkernel -lc++ -lSceVideoOut -lScePad -lSceUserService -lSceAudioOut -lSceNet -lSceHttp -lSceSsl -lSceSysmodule \
+            -lc -lkernel -lc++ -lSceVideoOut -lScePad -lSceUserService -lSceAudioOut -lSceNet -lSceHttp -lSceSsl -lSceSysmodule -lSceImeDialog -lSceCommonDialog \
             "$TC/lib/crt1.o" build/obj/*.o thirdparty.a -o build/PokemonEdge.elf || exit 1
           mkdir -p pkg
           "$OO_TOOLS/create-fself" -in=build/PokemonEdge.elf -out=build/PokemonEdge.oelf --eboot pkg/eboot.bin --paid 0x3800000000000011

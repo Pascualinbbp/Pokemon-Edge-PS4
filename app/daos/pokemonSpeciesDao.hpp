@@ -1,4 +1,5 @@
 #pragma once
+#include <cstring>
 #include <algorithm>
 #include <unordered_map>
 #include <unordered_set>
@@ -56,6 +57,22 @@ class PokemonSpeciesDao {
     private:
     // (especie base, número de forma) -> id con el que el juego conoce la forma regional. La forma 0 es la propia especie base.
     static std::unordered_map<long long, int>& forms() { static std::unordered_map<long long, int> map; return map; }
+    // Bases de datos anteriores a las formas regionales no tienen las columnas 'form': se leen igual, como si todas las filas fueran de la forma 0.
+    static bool hasColumn(const char* table, const char* column) {
+        for (const auto& row : SqliteUtil::executeSelect(std::string("SELECT name FROM pragma_table_info('") + table + "');")) if (DaoRow::text(row, "name") == column) return true;
+        return false;
+    }
+    static std::vector<SqliteUtil::Row> selectForms(const char* table, std::string sql) {
+        if (!hasColumn(table, "form")) {
+            for (const char* name : { "from_form", "to_form" }) for (size_t at = sql.find(name); at != std::string::npos; at = sql.find(name, at + 1)) { sql.replace(at, std::strlen(name), std::string("0 AS ") + name); at += 5; }
+            const size_t at = sql.find(" form,");
+            if (at != std::string::npos) sql.replace(at, 6, " 0 AS form,");
+            const size_t order = sql.find("ORDER BY pokemon_id, form,");
+            if (order != std::string::npos) sql.replace(order, 26, "ORDER BY pokemon_id,");
+        }
+        return SqliteUtil::executeSelect(sql);
+    }
+
     static int resolve(const SqliteUtil::Row& row, const char* idColumn = "pokemon_id", const char* formColumn = "form") {
         const int id = DaoRow::integer(row, idColumn), form = DaoRow::integer(row, formColumn);
         if (form == 0) return id;
@@ -67,6 +84,7 @@ class PokemonSpeciesDao {
     // El juego las trata como una especie más (sus propios movimientos, hábitats y evolución) pero con el mismo nombre; 'formOf' dice cuál es la base.
     static void loadRegions(std::vector<PokemonSpecies>& species) {
         forms().clear();
+        if (!hasColumn("pokemon_form", "species_id")) return; // base de datos anterior a las formas regionales
         const Index index(species);
         std::vector<PokemonSpecies> added;
         for (const auto& row : SqliteUtil::executeSelect("SELECT pokemon_id, form, species_id, COALESCE(region, '') AS region, COALESCE(description, '') AS description, COALESCE(generation_id, 0) AS generation_id, COALESCE(rarity_id, 0) AS rarity_id, "
@@ -103,7 +121,7 @@ class PokemonSpeciesDao {
     // Habilidades posibles de cada especie (tabla pokemon_ability).
     static void loadAbilityPools(std::vector<PokemonSpecies>& species) {
         const Index index(species);
-        for (const auto& row : SqliteUtil::executeSelect("SELECT pokemon_id, form, ability_id FROM pokemon_ability ORDER BY pokemon_id, form, ability_id;")) {
+        for (const auto& row : selectForms("pokemon_ability", "SELECT pokemon_id, form, ability_id FROM pokemon_ability ORDER BY pokemon_id, form, ability_id;")) {
             if (PokemonSpecies* found = index.find(resolve(row))) {
                 PokemonSpecies& entry = *found;
                 entry.abilityPool.push_back(DaoRow::integer(row, "ability_id"));
@@ -172,7 +190,7 @@ class PokemonSpeciesDao {
 
     static void loadEvolutions(std::vector<PokemonSpecies>& species) {
         const Index index(species);
-        for (const auto& row : SqliteUtil::executeSelect("SELECT from_id, from_form, to_id, to_form, method, level, item_id, condition FROM evolution ORDER BY id;")) {
+        for (const auto& row : selectForms("evolution", "SELECT from_id, from_form, to_id, to_form, method, level, item_id, condition FROM evolution ORDER BY id;")) {
             if (PokemonSpecies* found = index.find(resolve(row, "from_id", "from_form"))) {
                 PokemonSpecies& entry = *found;
                 entry.evolutions.push_back({ resolve(row, "to_id", "to_form"), Evolution::parse(DaoRow::text(row, "method")),
@@ -216,7 +234,7 @@ class PokemonSpeciesDao {
     // Movimientos que aprende cada especie y a qué nivel (tabla pokemon_move).
     static void loadLearnsets(std::vector<PokemonSpecies>& species) {
         const Index index(species);
-        for (const auto& row : SqliteUtil::executeSelect("SELECT pokemon_id, form, move_id, level FROM pokemon_move ORDER BY pokemon_id, form, level, move_id;")) {
+        for (const auto& row : selectForms("pokemon_move", "SELECT pokemon_id, form, move_id, level FROM pokemon_move ORDER BY pokemon_id, form, level, move_id;")) {
             if (PokemonSpecies* found = index.find(resolve(row))) {
                 PokemonSpecies& entry = *found;
                 entry.learnset.push_back({ DaoRow::integer(row, "move_id"), DaoRow::integer(row, "level") });
@@ -229,18 +247,18 @@ class PokemonSpeciesDao {
         const Index index(species);
         const auto find = [&](const SqliteUtil::Row& row) -> PokemonSpecies* { return index.find(resolve(row)); };
         for (PokemonSpecies& entry : species) entry.spawnWeight = 0.0f;
-        for (const auto& row : SqliteUtil::executeSelect("SELECT pokemon_id, form, habitat_id, base_weight FROM pokemon_habitat;")) {
+        for (const auto& row : selectForms("pokemon_habitat", "SELECT pokemon_id, form, habitat_id, base_weight FROM pokemon_habitat;")) {
             if (PokemonSpecies* entry = find(row)) {
                 entry->spawn.habitats.push_back({ DaoRow::integer(row, "habitat_id"), DaoRow::real(row, "base_weight") });
                 entry->spawnWeight += DaoRow::real(row, "base_weight");
             }
         }
-        for (const auto& row : SqliteUtil::executeSelect("SELECT pokemon_id, form, habitat_a_id, habitat_b_id, base_weight FROM pokemon_ecotone;")) {
+        for (const auto& row : selectForms("pokemon_ecotone", "SELECT pokemon_id, form, habitat_a_id, habitat_b_id, base_weight FROM pokemon_ecotone;")) {
             if (PokemonSpecies* entry = find(row)) {
                 entry->spawn.ecotones.push_back({ DaoRow::integer(row, "habitat_a_id"), DaoRow::integer(row, "habitat_b_id"), DaoRow::real(row, "base_weight") });
             }
         }
-        for (const auto& row : SqliteUtil::executeSelect("SELECT pokemon_id, form, kind, weather_id, multiplier FROM pokemon_condition;")) {
+        for (const auto& row : selectForms("pokemon_condition", "SELECT pokemon_id, form, kind, weather_id, multiplier FROM pokemon_condition;")) {
             PokemonSpecies* entry = find(row);
             if (!entry) continue;
             const std::string& kind = DaoRow::text(row, "kind");

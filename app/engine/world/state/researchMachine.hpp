@@ -13,11 +13,17 @@ class ResearchMachine {
     static constexpr DirectX::XMFLOAT3 POSITION = { -3.0f, Physics::World::START_HEIGHT, 3.0f };
     static constexpr float YAW = 0.6f;
 
+    // Cada PC tiene su sitio: el del inicio (por defecto) y el de dentro de la base.
+    ResearchMachine() = default;
+    ResearchMachine(const DirectX::XMFLOAT3& at, float yawRadians) : position(at), yaw(yawRadians) { body.position = at; }
+    DirectX::XMFLOAT3 position = POSITION;
+    float yaw = YAW;
+
     float reach() const { return INTERACT_RANGE + WIDTH * 0.5f; }
 
     Physics::World::Box solid() const {
         const float half = (WIDTH > DEPTH ? WIDTH : DEPTH) * 0.5f;
-        return { { POSITION.x, POSITION.y + HEIGHT * 0.5f, POSITION.z }, { half, HEIGHT * 0.5f, half } };
+        return { { position.x, position.y + HEIGHT * 0.5f, position.z }, { half, HEIGHT * 0.5f, half } };
     }
 
     // Posición para el interaccionable genérico (nearestIn usa body.position).

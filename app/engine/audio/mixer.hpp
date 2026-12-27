@@ -81,6 +81,12 @@ namespace Audio {
             m_stream.tune(station, std::move(open), std::move(clock));
         }
 
+        // Corta todos los efectos que suenan (la radio no).
+        void stopVoices() {
+            std::lock_guard<std::mutex> guard(m_lock);
+            m_voices.clear();
+        }
+
         void radioOff() {
             std::lock_guard<std::mutex> guard(m_lock);
             m_ringPos = 0.0;
@@ -169,8 +175,13 @@ namespace Audio {
                     const size_t b = a + 1 < s.size() ? a + 1 : (v.loop ? 0 : a);
                     const float f = static_cast<float>(v.pos - static_cast<double>(a));
                     const float sample = (static_cast<float>(s[a]) * (1.0f - f) + static_cast<float>(s[b]) * f) * (1.0f / 32768.0f);
+                    float sampleR = sample;
+                    if (!v.clip->right.empty()) { // clip estéreo: cada canal por su lado
+                        const std::vector<int16_t>& rs = v.clip->right;
+                        sampleR = (static_cast<float>(rs[a]) * (1.0f - f) + static_cast<float>(rs[b < rs.size() ? b : a]) * f) * (1.0f / 32768.0f);
+                    }
                     m_mix[static_cast<size_t>(i) * 2] += sample * l;
-                    m_mix[static_cast<size_t>(i) * 2 + 1] += sample * r;
+                    m_mix[static_cast<size_t>(i) * 2 + 1] += sampleR * r;
                 }
                 l += dl;
                 r += dr;

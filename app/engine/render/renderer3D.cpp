@@ -331,11 +331,11 @@ namespace {
 
         // --- Agua: olas, marea, corriente, transparencia según la profundidad, espuma y reflejo del cielo ---
         // Por vértice: pos = superficie base, nrm = (profundidad, corriente x, corriente z), col.a = tipo
-        // (0 mar, 1 río, 2 lago, 3 charca de pantano, 4 cascada, 5 mar abierto hasta el horizonte, 6 agua de nube, 7 lava, 8 agua termal).
+        // (0 mar, 1 río, 2 lago, 3 charca de pantano, 4 cascada, 5 mar abierto hasta el horizonte, 6 agua de nube, 8 agua termal, 10 lava + enfriamiento).
         struct WATER_IN { float4 pos : SV_POSITION; float3 wpos : TEXCOORD0; float3 info : TEXCOORD1; float kind : TEXCOORD2; };
 
         float WaveHeight(float2 p, float kind, float t) {
-            float amp = kind > 7.5f ? 0.02f : kind < 0.5f ? 0.22f : kind < 1.5f ? 0.05f : kind < 2.5f ? 0.09f : kind < 3.5f ? 0.02f : 0.10f;
+            float amp = kind > 9.5f ? 0.10f : kind > 7.5f ? 0.02f : kind < 0.5f ? 0.22f : kind < 1.5f ? 0.05f : kind < 2.5f ? 0.09f : kind < 3.5f ? 0.02f : 0.10f;
             float h = sin(dot(p, float2(0.55f, 0.35f)) + t * 1.3f) * 0.6f
                     + sin(dot(p, float2(-0.31f, 0.72f)) + t * 1.7f) * 0.3f
                     + sin(dot(p, float2(1.10f, -0.40f)) + t * 2.3f) * 0.1f;
@@ -395,7 +395,7 @@ namespace {
         float4 PS_WATER(WATER_IN input) : SV_Target {
             float k = floor(input.kind + 0.5f);
             float2 pxz = input.wpos.xz;
-            bool open = k > 4.5f && k < 5.5f, cloud = k > 5.5f && k < 6.5f, lava = k > 6.5f && k < 7.5f, hot = k > 7.5f;
+            bool open = k > 4.5f && k < 5.5f, cloud = k > 5.5f && k < 6.5f, lava = k > 9.5f, hot = k > 7.5f && k < 9.5f;
             if (open) clip(length(pxz) - (Env.w - 8.0f)); // el mar abierto solo fuera del archipiélago
             float t = SkyParams.w;
             float kk = (cloud || lava) ? 3.0f : open ? 0.0f : k;
@@ -410,7 +410,7 @@ namespace {
             float2 flow = input.info.yz;
 
             if (lava) { // lava como en las fotos: costra negra agrietada con venas incandescentes de naranja a amarillo; aguas abajo se enfría y solo quedan grietas rojas
-                float cool = saturate((input.kind - 7.0f) / 0.45f);
+                float cool = saturate((input.kind - 10.0f) / 0.45f);
                 float2 q = pxz * 0.22f;                                                            // sin arrastrar por la corriente (cizalla con el tiempo): solo palpita despacio
                 float2 warp = float2(LavaNoise(q * 0.7f + t * 0.03f), LavaNoise(q * 0.7f + 31.0f - t * 0.03f)) - 0.5f;
                 q += warp * 1.6f;
@@ -632,7 +632,7 @@ std::vector<Renderer3D::Chunk> Renderer3D::createWater(ID3D11Device* device, con
             case HabitatMap::POND:                                return 3.0f;
             case HabitatMap::CASCADE:                             return 4.0f;
             case HabitatMap::CLOUD:                               return 6.0f;
-            case HabitatMap::LAVA:                                return 7.0f;
+            case HabitatMap::LAVA:                                return 10.0f; // lejos de los demás códigos: al interpolar entre vértices el agua termal (8) nunca cae en el rango de la lava
             case HabitatMap::HOT: case HabitatMap::GEYSER:                               return 8.0f;
             default:                                              return 0.0f;
         }
@@ -640,10 +640,10 @@ std::vector<Renderer3D::Chunk> Renderer3D::createWater(ID3D11Device* device, con
 
     const auto codeAt = [&](int col, int row) { // la lava lleva además cuánto se ha enfriado (parte decimal, hasta 0,45)
         float k = code(habitats.kindAtNode(col, row));
-        if (k > 6.5f && k < 7.5f) k += 0.45f * habitats.lavaCoolAt(col, row);
+        if (k > 9.5f) k += 0.45f * habitats.lavaCoolAt(col, row);
         return k;
     };
-    const auto isLava = [](float k) { return k > 6.5f && k < 7.5f; };
+    const auto isLava = [](float k) { return k > 9.5f; };
     // La lava y el agua van en mallas distintas: el tipo se interpola entre vértices y, si compartieran malla, en el borde entre un río y la lava saldrían tipos intermedios
     // (lago, charca, cascada) y la textura de la lava se mezclaría con la del agua. Cada malla solo ve su propio líquido; el resto de nodos cuenta como orilla.
     const auto build = [&](bool lavaMesh) {
@@ -1302,7 +1302,8 @@ void Renderer3D::collect(const Scene& scene) {
     for (const GroundItem& item : scene.groundItems.entities) addGroundItem(item);
     for (const Fruit& fruit : scene.fruits) addFruit(fruit);
     addFootprints(scene);
-    addMachine();
+    addMachine(scene.machine);
+    addMachine(scene.baseMachine);
     addStatue(scene);
     addIncubator(scene);
     addLegendZones(scene);
@@ -1330,12 +1331,18 @@ void Renderer3D::addPlayer(const Scene& scene) {
     const XMMATRIX root = XMMatrixScaling(1.0f, player.heightScale(), 1.0f) * XMMatrixRotationY(player.facing()) * XMMatrixTranslation(p.x, p.y, p.z);
     const XMMATRIX hip = XMMatrixRotationX(pose.lean) * XMMatrixTranslation(0.0f, kHip, 0.0f) * root; // el cuerpo se inclina desde la cadera
 
-    static const XMFLOAT4 skin = { 0.95f, 0.78f, 0.62f, 0.0f }, shirt = { 0.85f, 0.18f, 0.18f, 0.0f }, pants = { 0.20f, 0.26f, 0.52f, 0.0f }, hair = { 0.18f, 0.12f, 0.10f, 0.0f };
+    const bool girl = scene.playerFemale;
+    static const XMFLOAT4 skin = { 0.95f, 0.78f, 0.62f, 0.0f }, pants = { 0.20f, 0.26f, 0.52f, 0.0f }, hair = { 0.18f, 0.12f, 0.10f, 0.0f };
+    const XMFLOAT4 shirt = girl ? XMFLOAT4{ 0.88f, 0.34f, 0.56f, 0.0f } : XMFLOAT4{ 0.85f, 0.18f, 0.18f, 0.0f };
     constexpr float ARM = 0.5f, LEG = kHip, SHOULDER_X = 0.32f, SHOULDER_Y = 0.46f, LEG_X = 0.12f;
 
     add(m_cube, XMMatrixScaling(0.50f, 0.52f, 0.28f) * XMMatrixTranslation(0.0f, 0.26f, 0.0f) * hip, shirt);                  // torso
     add(m_cube, XMMatrixScaling(0.30f, 0.30f, 0.30f) * XMMatrixTranslation(0.0f, 0.68f, 0.02f) * hip, skin);                 // cabeza
     add(m_cube, XMMatrixScaling(0.32f, 0.10f, 0.32f) * XMMatrixTranslation(0.0f, 0.86f, 0.01f) * hip, hair);                 // pelo
+    if (girl) { // pelo largo: nuca y coleta
+        add(m_cube, XMMatrixScaling(0.32f, 0.30f, 0.07f) * XMMatrixTranslation(0.0f, 0.68f, -0.15f) * hip, hair);
+        add(m_cube, XMMatrixScaling(0.10f, 0.34f, 0.10f) * XMMatrixTranslation(0.0f, 0.52f, -0.22f) * hip, hair);
+    }
 
     // Miembro colgando desde su articulación: 'angle' lo levanta hacia delante, 'roll' lo separa del cuerpo.
     const auto limbFrame = [&](float x, float y, float angle, float roll) {
@@ -2266,9 +2273,8 @@ void Renderer3D::addLegendZones(const Scene& scene) {
     }
 }
 
-void Renderer3D::addMachine() {
-    const XMMATRIX place = XMMatrixRotationY(ResearchMachine::YAW) *
-                           XMMatrixTranslation(ResearchMachine::POSITION.x, ResearchMachine::POSITION.y, ResearchMachine::POSITION.z);
+void Renderer3D::addMachine(const ResearchMachine& machine) {
+    const XMMATRIX place = XMMatrixRotationY(machine.yaw) * XMMatrixTranslation(machine.position.x, machine.position.y, machine.position.z);
     const auto part = [&](const XMFLOAT3& size, const XMFLOAT3& at, const XMFLOAT3& color, float glow) {
         add(m_cube, XMMatrixScaling(size.x, size.y, size.z) * XMMatrixTranslation(at.x, at.y, at.z) * place, { color.x, color.y, color.z, glow });
     };

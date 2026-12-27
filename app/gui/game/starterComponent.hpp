@@ -24,12 +24,12 @@ namespace StarterComponent {
         inline void reset() { stage = 0; page = 0; selected = -1; scroll = 0.0f; fresh = true; }
 
         // Lo que dice Oak antes de dejar elegir.
-        inline std::vector<std::string> lines(const Scene::StarterOffer& offer) {
+        inline std::vector<std::string> lines(const Scene::StarterOffer& offer, const std::string& player) {
             if (offer.late) return {
-                "¡Vaya, has llegado tarde! Otros entrenadores han venido a recoger a su pokémon inicial antes que tú y ya no queda ninguno en la máquina.",
+                "¡Vaya, " + player + ", has llegado tarde! Otros entrenadores han venido a recoger a su pokémon inicial antes que tú y ya no queda ninguno en la máquina.",
                 "Pero no te preocupes: para situaciones como esta guardé tres pokéballs de emergencia en un compartimento secreto de la máquina. ¡Mira, ya se está abriendo! Usa la máquina y elige una de ellas." };
-            if (offer.taken > 0) return { std::string(offer.taken == 1 ? "Ha venido un entrenador" : "Han venido " + std::to_string(offer.taken) + " entrenadores") + " a recoger su inicial, pero todavía quedan algunos. Usa la máquina y elige al que será tu compañero." };
-            return { "¡Aquí están los pokémon iniciales! Usa la máquina y elige al que será tu compañero." };
+            if (offer.taken > 0) return { "¡Hola, " + player + "! " + std::string(offer.taken == 1 ? "Ha venido un entrenador" : "Han venido " + std::to_string(offer.taken) + " entrenadores") + " a recoger su inicial, pero todavía quedan algunos. Usa la máquina y elige al que será tu compañero." };
+            return { "¡Hola, " + player + "! Aquí están los pokémon iniciales. Usa la máquina y elige al que será tu compañero." };
         }
     }
 
@@ -96,7 +96,7 @@ namespace StarterComponent {
         }
 
         if (detail::stage == 0) { // Oak habla: cuadro de diálogo abajo, la máquina se ve detrás
-            const std::vector<std::string> lines = detail::lines(offer);
+            const std::vector<std::string> lines = detail::lines(offer, engine.playerName());
             if (offer.late && detail::page >= static_cast<int>(lines.size()) - 1) engine.starterContinue(); // en la última frase se abre el compartimento secreto
             const float w = (std::min)(860.0f, screen.x - 80.0f), h = 150.0f;
             const ImVec2 a((screen.x - w) * 0.5f, screen.y - h - 40.0f), b(a.x + w, a.y + h);

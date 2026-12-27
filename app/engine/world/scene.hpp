@@ -128,10 +128,13 @@ struct Scene {
     PokemonStorage storage;   // equipo (6) y PC
     PlayerProgress progress;  // nivel, experiencia y medallas del jugador
     PlayerHealth health;      // vida del jugador (caídas, ahogamiento)
-    ResearchMachine machine;  // máquina de investigación (fija)
+    ResearchMachine machine;  // máquina de investigación (fija): el PC del inicio
+    ResearchMachine baseMachine{ { Crops::Farm::X + Crops::STATION_X, Physics::World::START_HEIGHT, Crops::Farm::Z + Crops::STATION_Z + 3.2f }, 0.0f }; // el PC de dentro de la base, junto a la estación
     Portal gate{ { -6.0f, Physics::World::START_HEIGHT, 3.0f }, 0.6f };                                        // portal del inicio: lleva a la granja
     Portal farmGate{ { Crops::Farm::X, Physics::World::START_HEIGHT, Crops::Farm::Z }, 0.0f };               // portal de la granja: vuelve al inicio
     Professor oak;            // Profesor Oak (fijo junto al inicio)
+    std::string playerName = "Entrenador"; // nombre del personaje (se elige al crear la partida)
+    bool playerFemale = false;               // chica (true) o chico
     static_assert(StarterMachine::WALK_SPEED == Player::WALK_SPEED, "los entrenadores de iniciales caminan como el jugador");
     StarterMachine starterMachine; // pokéballs de los iniciales y los entrenadores que se las van llevando
     LegendFight legend;            // combate contra un legendario invocado en la estatua del inicio
@@ -267,6 +270,7 @@ struct Scene {
         for (const Chest& chest : chests.entities) if (chest.closed()) world.props.push_back(chest.solid());
         for (const ResourceNode& node : nodes) if (!node.gone() && !node.vein() && !node.decor() && nearPlayer(node.body.position, PROP_RANGE)) world.props.push_back(node.solid());
         world.props.push_back(machine.solid());
+        world.props.push_back(baseMachine.solid());
         world.props.push_back(gate.solid());
         world.props.push_back(farmGate.solid());
         world.props.push_back(oak.solid());
@@ -539,6 +543,7 @@ struct Scene {
         }
         for (const Physics::World::Box& wall : world.obstacles) s.mapBlocks.push_back({ wall.center.x, wall.center.z, wall.half.x, wall.half.z });
         s.mapBlocks.push_back({ ResearchMachine::POSITION.x, ResearchMachine::POSITION.z, ResearchMachine::WIDTH * 0.5f, ResearchMachine::DEPTH * 0.5f });
+        s.mapBlocks.push_back({ baseMachine.position.x, baseMachine.position.z, ResearchMachine::WIDTH * 0.5f, ResearchMachine::DEPTH * 0.5f });
         s.playerX = player.body.position.x;
         s.playerZ = player.body.position.z;
         s.playerYaw = camera.yaw();
@@ -762,7 +767,7 @@ struct Scene {
             case Interaction::PLOT:    return { plots[ia.index].position.x, plots[ia.index].position.y + 0.9f, plots[ia.index].position.z };
             case Interaction::GROUND:  return above(groundItems.entities[ia.index].body, 0.9f);
             case Interaction::FRUIT:   return above(fruits[ia.index].body, 0.7f);
-            case Interaction::MACHINE: return above(machine.body, ResearchMachine::HEIGHT + 0.5f);
+            case Interaction::MACHINE: return above(ia.index == 1 ? baseMachine.body : machine.body, ResearchMachine::HEIGHT + 0.5f);
             case Interaction::STARTER: {
                 if (ia.index >= 0) { DirectX::XMFLOAT3 at = starterMachine.ballPosition(ia.index); at.y += 0.5f; return at; }
                 return { StarterMachine::POSITION.x, StarterMachine::POSITION.y + StarterMachine::DECK_HEIGHT + 1.4f, StarterMachine::POSITION.z };
@@ -1319,6 +1324,7 @@ struct Scene {
         if (overlapsCircle(x, z, half, Crops::Farm::X, Crops::Farm::Z, 2.4f)) return false; // el portal
         const DirectX::XMFLOAT3 st = stationPos();
         if (overlapsCircle(x, z, half, st.x, st.z, 1.8f)) return false;                       // la estación de la base
+        if (overlapsCircle(x, z, half, baseMachine.position.x, baseMachine.position.z, 1.6f)) return false; // el PC de la base
         if (overlapsCircle(x, z, half, player.body.position.x, player.body.position.z, 0.6f)) return false; // el propio jugador
         for (const Trainer& t : trainers) if (t.style == Trainer::Style::SEEDS && overlapsCircle(x, z, half, t.body.position.x, t.body.position.z, 1.4f)) return false; // el tendero de semillas
         for (size_t oi = 0; oi < home.stations.size(); ++oi) {
@@ -2361,6 +2367,10 @@ struct Scene {
             best = d2;
             m_interaction = { Interaction::MACHINE, 0 };
         }
+        if (inFarm()) { // el PC de dentro de la base
+            const float bx = baseMachine.body.position.x - player.body.position.x, bz = baseMachine.body.position.z - player.body.position.z;
+            if (const float d2 = bx * bx + bz * bz; d2 <= baseMachine.reach() * baseMachine.reach() && d2 < best) { best = d2; m_interaction = { Interaction::MACHINE, 1 }; }
+        }
         {   // portal: el del inicio fuera de la granja y el de la granja dentro
             const Portal& portal = inFarm() ? farmGate : gate;
             const float gx = portal.body.position.x - player.body.position.x, gz = portal.body.position.z - player.body.position.z;
@@ -2540,7 +2550,7 @@ struct Scene {
         else if (m_interaction.kind == Interaction::PORTAL) startWarp(inFarm() ? WARP_HOME : WARP_FARM);
         else if (m_interaction.kind == Interaction::PROFESSOR) {
             if (needsStarter()) { starterMachine.talkToOak(); starterPicking = false; starterRequested = true; }
-            else showNotice(Notice::INFO, std::string(Professor::NAME) + ": ¡Cuida bien de tu compañero!");
+            else showNotice(Notice::INFO, std::string(Professor::NAME) + ": ¡Cuida bien de tu compañero, " + playerName + "!");
         }
         else if (m_interaction.kind == Interaction::TRAINER) {
             if (trainers[m_interaction.index].style == Trainer::Style::SHOP || trainers[m_interaction.index].style == Trainer::Style::SEEDS) { m_shopSeeds = trainers[m_interaction.index].style == Trainer::Style::SEEDS; shopRequested = true; }

@@ -24,7 +24,7 @@ class GameEngine {
         m_renderer.init(device);
         m_audio.init([](const std::string& path) -> Audio::ClipPtr { // los efectos están incrustados en el exe (assets/audio/...)
             const ResourceUtil::Blob blob = ResourceUtil::loadAsset(path);
-            return blob ? Audio::Wav::parse(blob.data, blob.size) : nullptr;
+            return blob ? Audio::Wav::parse(blob.data, blob.size, path == Sound::info(Sound::Sfx::INTRO).path) : nullptr; // solo la intro conserva el estéreo
         }, [](const std::string& path) -> Audio::RadioPtr { // las emisoras: MP3 (se lee directamente del exe, sin copiarlo) o, si no, WAV
             const ResourceUtil::Blob mp3 = ResourceUtil::loadAsset(path + ".mp3");
             if (mp3) return Audio::Mp3Source::open(mp3.data, mp3.size);
@@ -36,6 +36,10 @@ class GameEngine {
 
     // Al salir de la partida deja de sonar la radio.
     void silence() { m_audio.silence(); }
+    // Introducción: lanza la música y mantiene vivo el audio mientras suena el vídeo (aún no hay partida).
+    void startIntroAudio() { Sound::emitGlobal(Sound::Sfx::INTRO, 1.4f); }
+    void tickIntroAudio(float dt) { m_audio.update(dt, {}, 0); }
+    void stopIntroAudio() { m_audio.mixer().stopVoices(); }
 
     // Datos de juego de la base de datos (pokéballs, objetos, cofres...): con ellos se crea cada partida.
     // El mundo no se genera aquí sino al empezar o cargar una partida (buildNew / buildSaved).
@@ -44,7 +48,12 @@ class GameEngine {
     }
 
     // El mundo se construye sin tocar la GPU, así que puede hacerse en otro hilo mientras la pantalla de carga sigue dibujándose.
-    Scene buildNew() const { return Scene(m_data); }
+    Scene buildNew(const std::string& name = std::string(), bool female = false) const {
+        Scene scene(m_data);
+        if (!name.empty()) scene.playerName = name;
+        scene.playerFemale = female;
+        return scene;
+    }
 
     Scene buildSaved(const SaveData& save) const {
         Scene scene = save.worldSeed != 0 ? Scene(m_data, save.worldSeed) : Scene(m_data);
@@ -52,6 +61,8 @@ class GameEngine {
         if (!scene.habitats.playable(x, z)) x = z = 0.0f; // partidas de antes del mundo nuevo: el inicio
         scene.player.body.position = { x, (std::max)(save.playerPosition[1], scene.world.surfaceHeight(x, z)) + 0.5f, z };
         scene.dayCycle.setTime(save.worldTime);
+        if (!save.playerName.empty()) scene.playerName = save.playerName;
+        scene.playerFemale = save.playerFemale;
         scene.starterChosen = save.starterChosen;
         scene.exploration.restore(save.explored);
         scene.inventory.restore(save.items, save.selectedBall, save.money);
@@ -73,6 +84,8 @@ class GameEngine {
         const DirectX::XMFLOAT3& p = m_scene.player.body.position;
         SaveData save;
         save.playerPosition = { p.x, p.y, p.z };
+        save.playerName = m_scene.playerName;
+        save.playerFemale = m_scene.playerFemale;
         save.worldTime = m_scene.dayCycle.time();
         save.starterChosen = m_scene.starterChosen;
         save.worldSeed = m_scene.habitats.seed();
@@ -97,6 +110,7 @@ class GameEngine {
         save.summary.dexTotal = static_cast<int>(m_data.species.size());
         for (const Crops::Plot& plot : m_scene.plots) if (plot.built) ++save.summary.tables;
         save.summary.workers = static_cast<int>(m_scene.storage.farm().size());
+        save.summary.playerName = m_scene.playerName;
         save.summary.xp = m_scene.progress.xp();
         save.summary.xpNext = m_scene.progress.maxed() ? 0 : m_scene.progress.xpToNext();
         for (const OwnedPokemon& owned : m_scene.storage.team()) save.summary.team.push_back({ owned.speciesId, owned.level, owned.shiny });
@@ -126,6 +140,8 @@ class GameEngine {
 
     // Lo que necesita la pantalla de inventario (el equipo se modifica desde ella).
     const GameData& data() const { return m_data; }
+    const std::string& playerName() const { return m_scene.playerName; }
+    bool playerFemale() const { return m_scene.playerFemale; }
     Inventory& inventory() { return m_scene.inventory; }
     PokemonStorage& storage() { return m_scene.storage; }
     const PlayerProgress& progress() const { return m_scene.progress; }

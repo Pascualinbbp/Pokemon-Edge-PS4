@@ -32,6 +32,7 @@ namespace Sound {
         RADIO_TUNE,     // cambio de emisora (interferencia)
         COCONUT_BREAK,  // un coco se parte
         WATER,          // regar
+        INTRO,          // música del vídeo de introducción (estéreo)
         COUNT
     };
 
@@ -66,6 +67,7 @@ namespace Sound {
             { "audio/sfx/radio_tune.wav",    0.60f, 0.0f,  0.00f },
             { "audio/sfx/coconut_break.wav", 0.85f, 35.0f, 0.05f },
             { "audio/sfx/water.wav",         0.75f, 30.0f, 0.06f },
+            { "audio/intro.wav",             1.00f, 0.0f,  0.00f },
         };
         return table[static_cast<size_t>(sfx)];
     }

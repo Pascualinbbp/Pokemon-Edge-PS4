@@ -23,7 +23,8 @@ namespace SlotsComponent {
             const ImVec2 b(a.x + CARD_WIDTH, a.y + CARD_HEIGHT);
             GuiCards::panel(dl, a, b, hovered ? IM_COL32(44, 48, 74, 235) : GuiCards::GLASS);
             char text[96];
-            std::snprintf(text, sizeof(text), "PARTIDA %d", slot + 1);
+            if (info.hasSummary && !info.summary.playerName.empty()) std::snprintf(text, sizeof(text), "PARTIDA %d  ·  %s", slot + 1, info.summary.playerName.c_str());
+            else std::snprintf(text, sizeof(text), "PARTIDA %d", slot + 1);
             GuiCards::text(dl, ImVec2(a.x + 18.0f, a.y + 10.0f), IM_COL32(255, 255, 255, 255), text, 1.15f);
             GuiCards::text(dl, ImVec2(a.x + 18.0f, a.y + 10.0f + ImGui::GetFontSize() * 1.15f + 2.0f), GuiStyle::MUTED, info.savedAtText.c_str(), 0.8f);
             if (!info.hasSummary) return; // partida guardada antes de existir el resumen

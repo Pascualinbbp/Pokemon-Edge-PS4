@@ -13,10 +13,10 @@ class SessionManager {
     static int activeSlot() { return s_activeSlot; }
 
     // Partida nueva: ocupa la ranura desde el primer momento.
-    static void beginNew(int slot) {
+    static void beginNew(int slot, const std::string& name = std::string(), bool female = false) {
         s_loadSlot = slot;
         s_loadNew = true;
-        s_job = std::async(std::launch::async, [] { return s_engine.buildNew(); });
+        s_job = std::async(std::launch::async, [name, female] { return s_engine.buildNew(name, female); });
     }
 
     static void beginSaved(int slot) {

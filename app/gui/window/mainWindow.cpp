@@ -14,6 +14,8 @@
 #include "../menus/menuComponent.hpp"
 #include "../menus/slotsComponent.hpp"
 #include "../menus/loadingComponent.hpp"
+#include "../menus/characterComponent.hpp"
+#include "../menus/introComponent.hpp"
 #include "../game/hudComponent.hpp"
 #include "../menus/pauseComponent.hpp"
 #include "../menus/controlsComponent.hpp"
@@ -56,9 +58,10 @@ namespace {
     constexpr float kSavedNoticeFadeOut = 0.5f;  // desvanecido final del aviso
 
     Texture g_logo;
-    GameState g_state = GameState::TITLE_SCREEN;
+    GameState g_state = GameState::INTRO; // al arrancar suena primero el vídeo de introducción
     float g_loadTimer = 0.0f;   // segundos desde que empezó la carga
     int g_selectedSlot = -1;    // ranura pendiente de confirmar en la pantalla de reemplazo
+    int g_newSlot = -1;         // ranura de la partida nueva mientras se personaliza el personaje
     float g_autosaveTimer = 0.0f;  // segundos de juego desde el último guardado
     float g_savedNotice = 0.0f;    // segundos restantes del aviso de guardado en el HUD
     GameState g_backState = GameState::PLAYING; // a dónde vuelven la mochila y los pokémon al cerrarse (juego o menú de pausa)
@@ -79,9 +82,10 @@ namespace {
         g_state = GameState::LOADING;
     }
 
+    // Partida nueva: primero se personaliza el personaje (nombre y sexo) y después se genera el mundo.
     void startNewGame(int slot) {
-        SessionManager::beginNew(slot);
-        beginLoading();
+        g_newSlot = slot;
+        g_state = GameState::CHARACTER;
     }
 
     void startSavedGame(int slot) {
@@ -280,7 +284,7 @@ void MainWindow::run() {
         {
             static const char* const STAGES[] = { "interfaz: TITLE_SCREEN", "interfaz: MAIN_MENU", "interfaz: LOAD_MENU", "interfaz: REPLACE_MENU", "interfaz: LOADING", "interfaz: PLAYING", "interfaz: PAUSED", "interfaz: CONTROLS",
                 "interfaz: MAP", "interfaz: INVENTORY", "interfaz: POKEDEX", "interfaz: TYPES", "interfaz: POKEMON", "interfaz: STARTER", "interfaz: PLAYER", "interfaz: RESEARCH", "interfaz: BATTLE",
-                "interfaz: SHOP", "interfaz: SEEDS", "interfaz: PC", "interfaz: BASE", "interfaz: BUILD", "interfaz: UPDATING" };
+                "interfaz: SHOP", "interfaz: SEEDS", "interfaz: PC", "interfaz: BASE", "interfaz: BUILD", "interfaz: UPDATING", "interfaz: INTRO", "interfaz: CHARACTER" };
             CrashUtil::stage(STAGES[static_cast<int>(g_state)]); // la etapa dice en qué pantalla estaba el juego al cerrarse
         }
         switch (g_state) {
@@ -315,6 +319,22 @@ void MainWindow::run() {
                 }
                 break;
             }
+            case GameState::INTRO: {
+                bool introStarted = false;
+                if (IntroComponent::render(g_state, introStarted)) { engine.stopIntroAudio(); redrawFrames = 2; }
+                else if (introStarted) engine.startIntroAudio();
+                engine.tickIntroAudio(ImGui::GetIO().DeltaTime);
+                break;
+            }
+            case GameState::CHARACTER: {
+                std::string characterName;
+                bool characterFemale = false;
+                if (CharacterComponent::render(g_state, characterName, characterFemale) == CharacterComponent::Result::CONFIRM) {
+                    SessionManager::beginNew(g_newSlot, characterName, characterFemale);
+                    beginLoading();
+                }
+                break;
+            }
             case GameState::LOADING:
                 if (LoadingComponent::render(g_state, g_loadTimer, SessionManager::loadReady())) SessionManager::finishLoad();
                 break;
@@ -346,7 +366,7 @@ void MainWindow::run() {
                 PokemonComponent::render(g_state, g_backState, engine.data(), engine.storage(), engine.inventory(), engine.progress(), InputHandler::activeDevice());
                 break;
             case GameState::PLAYER:
-                PlayerComponent::render(g_state, g_backState, engine.progress(), engine.inventory());
+                PlayerComponent::render(g_state, g_backState, engine.progress(), engine.inventory(), engine.playerName());
                 break;
             case GameState::RESEARCH:
                 ResearchComponent::render(g_state, g_backState, engine.data(), engine.storage(), engine.inventory());

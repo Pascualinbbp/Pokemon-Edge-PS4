@@ -25,6 +25,7 @@ struct SaveSummary {
     int workers = 0;    // pokémon trabajando en la granja
     int xp = 0;         // experiencia dentro del nivel y la que falta para el siguiente (0 = nivel máximo)
     int xpNext = 0;
+    std::string playerName;
 };
 
 struct SaveData {
@@ -52,6 +53,8 @@ struct SaveData {
     std::vector<std::string> dexCaught;
     std::vector<std::string> dexProgress; // logros por especie y recompensas reclamadas (DexProgress::store)
     std::vector<std::string> incubating; // huevos en la incubadora: "objeto:segundos" por hueco ocupado
+    std::string playerName;           // nombre del personaje (vacío en partidas antiguas)
+    bool playerFemale = false;        // chica (true) o chico
     int autoReleaseRank = 0;          // potencial mínimo que conserva la máquina de investigación (índice de IvRules::RANKS)
 };
 

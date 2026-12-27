@@ -62,6 +62,8 @@ class SaveManager {
         j["pokemon"]["autoReleaseRank"] = data.autoReleaseRank;
         j["pokemon"]["incubating"] = data.incubating;
         j["pokemon"]["active"] = data.activeIndex;
+        j["player"]["name"] = data.playerName;
+        j["player"]["female"] = data.playerFemale;
         j["player"]["level"] = data.playerLevel;
         j["player"]["xp"] = data.playerXp;
         j["player"]["badges"] = data.badges;
@@ -69,7 +71,7 @@ class SaveManager {
         json team = json::array();
         for (const SaveTeamMember& member : data.summary.team) team.push_back({ { "id", member.speciesId }, { "level", member.level }, { "shiny", member.shiny } });
         j["summary"] = { { "team", team }, { "level", data.summary.playerLevel }, { "badges", data.summary.badges }, { "money", data.summary.money }, { "caught", data.summary.dexCaught },
-                        { "seen", data.summary.dexSeen }, { "dexTotal", data.summary.dexTotal }, { "tables", data.summary.tables }, { "workers", data.summary.workers }, { "xp", data.summary.xp }, { "xpNext", data.summary.xpNext } };
+                        { "seen", data.summary.dexSeen }, { "dexTotal", data.summary.dexTotal }, { "tables", data.summary.tables }, { "workers", data.summary.workers }, { "xp", data.summary.xp }, { "xpNext", data.summary.xpNext }, { "name", data.summary.playerName } };
 
         if (!JsonUtil::saveToFile(PathsUtil::saveSlotPath(slot), j)) return false;
         s_slots[slot] = { true, TimeUtil::formatLocal(now), data.summary, true };
@@ -107,6 +109,8 @@ class SaveManager {
         data.autoReleaseRank = JsonUtil::find<int>(j, { "pokemon", "autoReleaseRank" }).value_or(0);
         data.incubating = JsonUtil::find<std::vector<std::string>>(j, { "pokemon", "incubating" }).value_or(std::vector<std::string>{});
         data.activeIndex = JsonUtil::find<int>(j, { "pokemon", "active" }).value_or(0);
+        data.playerName = JsonUtil::find<std::string>(j, { "player", "name" }).value_or(std::string{});
+        data.playerFemale = JsonUtil::find<bool>(j, { "player", "female" }).value_or(false);
         data.playerLevel = JsonUtil::find<int>(j, { "player", "level" }).value_or(1);
         data.playerXp = JsonUtil::find<int>(j, { "player", "xp" }).value_or(0);
         data.badges = JsonUtil::find<int>(j, { "player", "badges" }).value_or(0);
@@ -155,6 +159,7 @@ class SaveManager {
             info.summary.workers = summary.value("workers", 0);
             info.summary.xp = summary.value("xp", 0);
             info.summary.xpNext = summary.value("xpNext", 0);
+            info.summary.playerName = summary.value("name", std::string{});
             if (summary.contains("team") && summary["team"].is_array()) {
                 for (const json& member : summary["team"]) info.summary.team.push_back({ member.value("id", 0), member.value("level", 1), member.value("shiny", false) });
             }
