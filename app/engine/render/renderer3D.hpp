@@ -56,7 +56,11 @@ class Renderer3D {
         DirectX::XMFLOAT4 fogColor;
         DirectX::XMFLOAT4 lampPos[8];   // luces del subsuelo (lámparas y cristales) más cercanas: xyz = posición, w = alcance
         DirectX::XMFLOAT4 lampColor[8]; // rgb = color de cada una
-        DirectX::XMFLOAT4 keyPos;       // luz que proyecta sombras: xyz = posición, w = alcance (0: direccional, el sol o la luna)
+        DirectX::XMFLOAT4 keyPos;       // (sin uso: la luz direccional del sol y la luna es siempre la principal)
+        DirectX::XMFLOAT4X4 lampViewProj; // matriz de la lámpara o cristal que proyecta sombras bajo tierra
+        DirectX::XMFLOAT4 lampLight;    // rgb = luz de esa lámpara, w = alcance (0 = apagada)
+        DirectX::XMFLOAT4 lampSource;   // xyz = posición de esa lámpara
+        DirectX::XMFLOAT4 shadowAtlas;  // un solo mapa de sombras con dos zonas: x = ancho del sol, y = ancho de la lámpara, z = alto de la lámpara, w = dónde empieza (todo relativo al mapa entero)
     };
     static constexpr int kLamps = 8;
 
@@ -127,6 +131,8 @@ class Renderer3D {
     static Mesh createCube(ID3D11Device* device);
     static Mesh createCylinder(ID3D11Device* device); // cilindro unitario blanco (radio 1, de y = 0 a y = 1), con tapas
     static Mesh createIsland(ID3D11Device* device);
+    static Mesh createRing(ID3D11Device* device, float innerRatio);   // tubo de radio exterior 1, altura 1 y hueco de radio innerRatio (con paredes por dentro)
+    const Mesh& ring(float innerRatio);
     static Mesh createSphere(ID3D11Device* device, bool dome = false); // pokéball o, con dome, la semiesfera superior blanca
     static Mesh createStar(ID3D11Device* device);
     static Mesh createBeam(ID3D11Device* device); // cono abierto a lo largo de +Z: estrecho en z = 0 (la bola) y ancho en z = 1 (el pokémon)
@@ -180,7 +186,7 @@ class Renderer3D {
     void drawGlow(ID3D11DeviceContext* context, DirectX::CXMMATRIX viewProj) const;
     void drawChunks(ID3D11DeviceContext* context, const std::vector<Chunk>& chunks, DirectX::CXMMATRIX viewProj, float range) const;
     void drawWater(ID3D11DeviceContext* context, DirectX::CXMMATRIX viewProj) const;
-    void renderShadowMap(ID3D11DeviceContext* context, DirectX::CXMMATRIX lightViewProj) const;
+    void renderShadowMap(ID3D11DeviceContext* context, DirectX::CXMMATRIX lightViewProj, UINT x, UINT size, bool clear) const;
     void drawShadowTerrain(ID3D11DeviceContext* context, DirectX::CXMMATRIX lightViewProj) const;
     void updateFrame(ID3D11DeviceContext* context, const DayCycle::Lighting& light, DirectX::CXMMATRIX view,
         DirectX::CXMMATRIX lightViewProj, const Environment& env, const DirectX::XMFLOAT4& keyPos);
@@ -196,6 +202,9 @@ class Renderer3D {
     ComPtr<ID3D11DepthStencilState> m_skyDepth;     // el cielo ignora la profundidad
     ComPtr<ID3D11DepthStencilView> m_shadowDsv;     // mapa de sombras (profundidad desde la luz)
     ComPtr<ID3D11ShaderResourceView> m_shadowSrv;
+    DirectX::XMFLOAT4X4 m_lampMatrix = {};
+    DirectX::XMFLOAT4 m_lampLightValue = {};
+    DirectX::XMFLOAT4 m_lampSourceValue = {};
     ComPtr<ID3D11SamplerState> m_shadowSampler;     // comparación con filtrado: bordes suaves
     ComPtr<ID3D11RasterizerState> m_shadowRaster;   // con sesgo según la pendiente
     ComPtr<ID3D11VertexShader> m_waterVertexShader; // agua: olas, marea, corriente
@@ -238,6 +247,7 @@ class Renderer3D {
     float m_darkness = 0.0f;      // oscuridad actual (suave al entrar y salir de cuevas)
 
     Mesh m_island; // malla plana de la isla de la granja
+    std::unordered_map<int, Mesh> m_rings; // tubos huecos ya creados, por radio interior (milésimas)
     Mesh m_cylinder; // cilindro unitario: plataformas y pedestales redondos
     Mesh m_cube;   // cubo unitario blanco centrado en el origen: paredes, pokémon y su morro (se tiñe al dibujar)
     Mesh m_sphere; // pokéball: mitad tintada con el color del tipo, banda oscura y mitad blanca

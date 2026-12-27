@@ -59,6 +59,7 @@ struct GameData {
     std::map<std::string, double> settings; // tabla game_setting (clave -> valor)
     std::vector<BaseLevel> baseLevels;
     std::vector<StationType> stations;
+    std::vector<StationCategory> stationCategories; // categorías del menú de construcción
     std::vector<Plantable> plantables;
     std::vector<Weather> weathers;
     std::vector<WeatherFusion> fusions;

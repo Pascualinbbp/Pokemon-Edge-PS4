@@ -37,7 +37,7 @@ class DexProgress {
     void leveled(int speciesId, int level) { if (Entry* e = entry(speciesId)) e->maxLevel = (std::max)(e->maxLevel, level); }
 
     const Entry* find(int speciesId) const {
-        const int index = m_data ? m_data->speciesIndex(speciesId) : -1;
+        const int index = m_data ? m_data->speciesIndex(baseId(speciesId)) : -1;
         return index >= 0 && index < static_cast<int>(m_entries.size()) ? &m_entries[index] : nullptr;
     }
 
@@ -132,8 +132,13 @@ class DexProgress {
         return total;
     }
 
+    int baseId(int speciesId) const { // una forma regional cuenta como su especie base
+        const int at = m_data ? m_data->speciesIndex(speciesId) : -1;
+        return at >= 0 && m_data->species[static_cast<size_t>(at)].formOf >= 0 ? m_data->species[static_cast<size_t>(at)].formOf : speciesId;
+    }
+
     Entry* entry(int speciesId) {
-        const int index = m_data ? m_data->speciesIndex(speciesId) : -1;
+        const int index = m_data ? m_data->speciesIndex(baseId(speciesId)) : -1;
         return index >= 0 && index < static_cast<int>(m_entries.size()) ? &m_entries[index] : nullptr;
     }
 

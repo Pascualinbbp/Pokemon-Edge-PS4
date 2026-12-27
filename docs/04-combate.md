@@ -70,3 +70,9 @@ Cada gimnasio derrotado da una medalla distinta y sube el nivel máximo de los p
 ---
 
 Anterior: [Jugabilidad](03-jugabilidad.md)  |  [Índice](../README.md)  |  Siguiente: [Pokémon: estadísticas, niveles y movimientos](05-pokemon.md)
+
+## Movimientos, climas y sinergia (v91)
+- Cada tipo tiene su propio conjunto de movimientos (tabla `move`, 474): golpe/rayo básico 40/100/35, de prioridad +1, con efecto secundario 60/100/15, de 80/100/10, de cambio (físico, como Ida y vuelta), trampa 40/100/20 (2-5 turnos, 1/8 de PS por turno, impide salir), de área especial (ambos rivales), protección (prioridad +4), un movimiento de estado con el estado propio del tipo (Normal no tiene), subidas propias +1, bajadas al rival −1, sinergia, clima del tipo y de 120/75/5 con retroceso del 33 %.
+- Sinergia (marcada con «+»): en dobles, gana ×1.5 de potencia si el compañero comparte el tipo del movimiento (cuenta cualquiera de sus dos tipos).
+- Climas: cada tipo tiene su clima (tabla `weather`). Caben dos a la vez; uno nuevo se suma, y si existe fusión (`weather_fusion`) ambos dan paso al clima fusionado. Con dos activos, el nuevo sustituye al más antiguo y puede fusionarse con el que queda. El clima de tipo T potencia los movimientos de tipo T ×1.5 y debilita ×0.5 los de tipos súper eficaces contra T (el sol también debilita al agua).
+- Habilidades: una de clima por cada clima (`Heraldo de …`, al entrar en combate) y una por cada estado alterado (al contacto, 30 %), repartidas entre pocos pokémon del tipo correspondiente.

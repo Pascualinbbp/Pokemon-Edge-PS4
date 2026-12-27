@@ -28,7 +28,8 @@ namespace BattleRules {
     inline constexpr int CONFUSION_POWER = 40;
     inline constexpr int RECOIL_STATUS_DIVISOR = 8;  // aturdido y estafado: fracción de PS que pierde
     inline constexpr int SAND_DIVISOR = 16;
-    inline constexpr float WEATHER_BOOST = 1.5f, WEATHER_CUT = 0.5f;
+    inline constexpr float WEATHER_BOOST = 1.5f, WEATHER_CUT = 0.5f, SYNERGY_BOOST = 1.5f;
+    inline constexpr int TRAP_DIVISOR = 8;
     inline constexpr float STANCE_BOOST = 1.3f, STANCE_CUT = 0.7f, HERO_BOOST = 1.5f;
     inline constexpr int VOLATILE_MIN_TURNS = 3, VOLATILE_MAX_TURNS = 5;
     inline constexpr int WEATHER_TURNS = 5;
@@ -68,6 +69,8 @@ namespace BattleRules {
         bool protecting = false;
         int protectStreak = 0;
         bool flinched = false;
+        int trapTurns = 0;      // atrapado: turnos que le quedan
+        bool switchOut = false; // debe retirarse al acabar el movimiento
         bool participated = false;
         bool illusion = false; // Ilusión sin romper
         bool stance = false;   // Cambio táctico: postura de ataque
@@ -164,10 +167,10 @@ namespace BattleRules {
 
     inline bool condMet(const EffectSpec& e, const Fighter& f, Weather weather) {
         switch (e.cond) {
-            case EffectSpec::Cond::RAIN: return weather == Weather::RAIN;
-            case EffectSpec::Cond::SUN: return weather == Weather::SUN;
-            case EffectSpec::Cond::SAND: return weather == Weather::SAND;
-            case EffectSpec::Cond::SNOW: return weather == Weather::SNOW;
+            case EffectSpec::Cond::RAIN: return weather.has(EffectSpec::W_RAIN);
+            case EffectSpec::Cond::SUN: return weather.has(EffectSpec::W_SUN);
+            case EffectSpec::Cond::SAND: return weather.has(EffectSpec::W_HEAT);
+            case EffectSpec::Cond::SNOW: return weather.has(EffectSpec::W_SNOW);
             case EffectSpec::Cond::STATUS: return f.status != Status::NONE;
             case EffectSpec::Cond::FULL_HP: return f.hp >= f.maxHp;
             default: return true;
@@ -187,7 +190,7 @@ namespace BattleRules {
         return factor;
     }
 
-    inline float speedOf(const GameData& data, const Fighter& f, Weather weather = Weather::NONE) {
+    inline float speedOf(const GameData& data, const Fighter& f, Weather weather = Weather{}) {
         float value = static_cast<float>(f.speed) * stageMultiplier(f.stage(Stat::SPEED), false) * statFactor(data, f, Stat::SPEED, weather);
         if (f.status == Status::PARALYSIS) value *= PARALYSIS_SPEED;
         if (f.status == Status::SOAKED) value *= SOAKED_SPEED;
@@ -195,7 +198,7 @@ namespace BattleRules {
     }
 
     // Probabilidad de acertar (1 = no falla). Cuentan la precisión del movimiento, la del atacante, la evasión del defensor (que un enraizado no tiene) y las habilidades.
-    inline float hitChance(const GameData& data, const Fighter& attacker, const Fighter& defender, const Move& move, Weather weather = Weather::NONE) {
+    inline float hitChance(const GameData& data, const Fighter& attacker, const Fighter& defender, const Move& move, Weather weather = Weather{}) {
         if (move.accuracy <= 0) return 1.0f;
         const bool broken = breaks(data, attacker);
         float chance = static_cast<float>(move.accuracy) / 100.0f;
@@ -237,7 +240,7 @@ namespace BattleRules {
     };
 
     // Daño de un movimiento. 'crit' y 'roll' (0..1) los decide quien llama (así se puede probar con valores fijos).
-    inline Damage damage(const GameData& data, const Fighter& attacker, const Fighter& defender, const Move& move, bool crit, float roll, Weather weather = Weather::NONE) {
+    inline Damage damage(const GameData& data, const Fighter& attacker, const Fighter& defender, const Move& move, bool crit, float roll, Weather weather = Weather{}, bool synergy = false) {
         Damage result;
         const int type = moveTypeOf(data, attacker, move);
         const bool broken = breaks(data, attacker);
@@ -273,12 +276,15 @@ namespace BattleRules {
             if (a->spec.kind == EffectSpec::Kind::RESIST_SUPER && result.effectiveness > 1.0f) value *= a->spec.multiplier;
             if (a->spec.kind == EffectSpec::Kind::RESIST_FULL_HP && defender.hp >= defender.maxHp) value *= a->spec.multiplier;
         }
-        if (weather == Weather::RAIN || weather == Weather::SUN) {
-            const int water = typeByName(data, "agua"), fire = typeByName(data, "fuego");
-            const bool rain = weather == Weather::RAIN;
-            if (type == water) value *= rain ? WEATHER_BOOST : WEATHER_CUT;
-            else if (type == fire) value *= rain ? WEATHER_CUT : WEATHER_BOOST;
+        // Cada clima es de un tipo: potencia sus movimientos y debilita los de los tipos que le son súper eficaces (el sol también debilita al agua).
+        for (const int id : { weather.a, weather.b }) {
+            if (id == 0) continue;
+            const ::Weather* w = data.weather(id);
+            if (!w || w->typeId <= 0) continue;
+            if (type == w->typeId) value *= WEATHER_BOOST;
+            else if (data.typeChart.multiplier(type, { w->typeId }) > 1.0f || (id == EffectSpec::W_SUN && type == typeByName(data, "agua"))) value *= WEATHER_CUT;
         }
+        if (synergy) value *= SYNERGY_BOOST;
         if (const HeldItem* held = heldOf(data, attacker)) if (held->effect == HeldItem::Effect::LIFE_ORB) value *= 1.0f + static_cast<float>(held->amount) / 100.0f;
         result.crit = crit;
         result.amount = (std::max)(1, static_cast<int>(value));

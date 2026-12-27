@@ -117,7 +117,7 @@ class Battle {
     bool canMega(int slot) const { return inField(slot) && sideOf(slot) == 0 && !m_megaUsed && fighter(slot).megaReady && !fighter(slot).megad; }
     bool canTera(int slot) const { return inField(slot) && sideOf(slot) == 0 && !m_teraUsed && fighter(slot).teraType > 0 && !fighter(slot).terad; }
     // Un enraizado no puede retirarse del campo.
-    bool canSwitchOut(int slot) const { return inField(slot) && fighter(slot).status != Status::ROOTED; }
+    bool canSwitchOut(int slot) const { return inField(slot) && fighter(slot).status != Status::ROOTED && fighter(slot).trapTurns <= 0; }
     Weather weather() const { return m_weather; }
     bool mustStruggle(int slot) const { return inField(slot) && !fighter(slot).usable(); }
     // ¿Hay que elegir a quién va el movimiento? Siempre si puede ir a cualquiera (rival, aliado o uno mismo; también en individuales y con un solo rival);
@@ -265,7 +265,7 @@ class Battle {
     bool m_counted[SLOTS] = { false, false, false, false };  // rival caído cuya experiencia ya se repartió
     bool m_replaced[SLOTS] = { false, false, false, false };
     bool m_coin = true;
-    Weather m_weather = Weather::NONE;
+    Weather m_weather;
     int m_weatherTurns = 0;
 
     // --- Utilidades ---
@@ -286,6 +286,12 @@ class Battle {
     const Fighter& cur(int slot) const { return m_team[sideOf(slot)][static_cast<size_t>(m_active[slot])]; }
     static std::string who(const Fighter& f, int slot) { return (sideOf(slot) == 1 ? "El " : "") + f.name + (sideOf(slot) == 1 ? " rival" : ""); }
     // Primer rival en pie de ese hueco (para habilidades y efectos sin objetivo elegido); -1 si no queda ninguno.
+    // Sinergia: en dobles, el movimiento '+' gana potencia si el compañero tiene su tipo (cualquiera de los dos del compañero vale).
+    bool synergyActive(int slot, const Move& move) const {
+        if (move.effect.kind != EffectSpec::Kind::SYNERGY) return false;
+        const int ally = allyOf(slot);
+        return ally >= 0 && BattleRules::hasType(cur(ally), BattleRules::moveTypeOf(*m_data, cur(slot), move));
+    }
     int allyOf(int slot) const { for (int other = 0; other < SLOTS; ++other) if (other != slot && sideOf(other) == sideOf(slot) && inField(other)) return other; return -1; }
     int opponentOf(int slot) const { const std::vector<int> list = aliveSlots(1 - sideOf(slot)); return list.empty() ? -1 : list.front(); }
 
@@ -385,7 +391,7 @@ class Battle {
     // Efectos de habilidad que no son un efecto de combate normal (clima, copiar, transformarse...). true = ya lo ha gestionado.
     bool special(const EffectSpec& e, int slot) {
         switch (e.kind) {
-            case EffectSpec::Kind::WEATHER: setWeather(e.weather); return true;
+            case EffectSpec::Kind::WEATHER: setWeather(e.weatherId); return true;
             case EffectSpec::Kind::TRACE: {
                 const int foe = opponentOf(slot);
                 Fighter& f = cur(slot);
@@ -434,14 +440,26 @@ class Battle {
     // --- Clima ---
     // El clima que cuenta: ninguno si alguien en el campo tiene una habilidad que lo anula (Aclimatación).
     Weather effectiveWeather() const {
-        for (int slot = 0; slot < SLOTS; ++slot) if (inField(slot) && BattleRules::hasKind(*m_data, cur(slot), EffectSpec::Kind::WEATHER_NEGATE)) return Weather::NONE;
+        for (int slot = 0; slot < SLOTS; ++slot) if (inField(slot) && BattleRules::hasKind(*m_data, cur(slot), EffectSpec::Kind::WEATHER_NEGATE)) return Weather{};
         return m_weather;
     }
-    void setWeather(Weather weather) {
-        if (weather == Weather::NONE || weather == m_weather) return;
-        m_weather = weather;
+    // Un clima por tipo; caben dos a la vez. Uno nuevo se suma; si se junta con el que había y existe fusión, ambos dan paso al fusionado;
+    // con dos activos, el nuevo sustituye al más antiguo y puede fusionarse con el que queda.
+    std::string weatherLabel(int id) const { const ::Weather* w = m_data->weather(id); return w ? w->name : "clima"; }
+    void setWeather(int id) {
+        if (id <= 0 || m_weather.has(id)) { if (id > 0) m_weatherTurns = BattleRules::WEATHER_TURNS; return; }
+        if (!m_weather.any()) m_weather.a = id;
+        else if (m_weather.b == 0) {
+            const int fused = m_data->fusionOf(m_weather.a, id);
+            if (fused > 0) { m_weather = Weather{ fused, 0 }; id = fused; } else m_weather.b = id;
+        } else {
+            const int keep = m_weather.b;
+            const int fused = m_data->fusionOf(id, keep);
+            m_weather = fused > 0 ? Weather{ fused, 0 } : Weather{ keep, id };
+            if (fused > 0) id = fused;
+        }
         m_weatherTurns = BattleRules::WEATHER_TURNS;
-        say(std::string("Empieza ") + (weather == Weather::RAIN ? "a llover" : weather == Weather::SUN ? "un sol intenso" : weather == Weather::SAND ? "una tormenta de arena" : "a nevar") + ".");
+        say("Empieza: " + weatherLabel(id) + ".");
     }
 
     // --- Objetos: un estafado los tiene anulados y se castiga cada vez que intenta usar el equipado ---
@@ -488,6 +506,8 @@ class Battle {
             if (!old.fainted()) { say(sideOf(slot) == 0 ? "¡Vuelve, " + old.name + "!" : m_foeName + " retira a " + old.name + "."); anim(slot, 1); }
             old.stages = {};
             old.flinched = false;
+            old.trapTurns = 0;
+            old.switchOut = false;
             old.protecting = false;
             old.lastMove = -1;
             old.stance = false;
@@ -617,7 +637,7 @@ class Battle {
             me.pp[static_cast<size_t>(moveSlot)] = (std::max)(0, me.pp[static_cast<size_t>(moveSlot)] - cost);
             me.lastMove = moveSlot;
         }
-        if (!struggling && move.charges && !releasing && effectiveWeather() != Weather::SUN) { // turno de carga
+        if (!struggling && move.charges && !releasing && !effectiveWeather().has(EffectSpec::W_SUN)) { // turno de carga
             me.charging = moveSlot; me.chargeTarget = targetSlot;
             say(who(me, slot) + " absorbe luz solar...", slot, -1, false, -1);
             return;
@@ -702,7 +722,7 @@ class Battle {
                 if (foe.illusion && !broken) { foe.illusion = false; say("¡La ilusión de " + foe.name + " se rompe y el golpe no le alcanza!"); return; }
             }
             const bool crit = BattleRules::isCrit(*m_data, me, foe, move, RandomUtil::range(0.0f, 1.0f));
-            const BattleRules::Damage d = BattleRules::damage(*m_data, me, foe, move, crit, RandomUtil::range(0.0f, 1.0f), effectiveWeather());
+            const BattleRules::Damage d = BattleRules::damage(*m_data, me, foe, move, crit, RandomUtil::range(0.0f, 1.0f), effectiveWeather(), synergyActive(slot, move));
             if (d.immune) { say("No afecta a " + who(foe, target) + "..."); return; }
             int amount = (std::max)(1, d.amount);
             if (amount >= foe.hp && foe.hp > 1) {
@@ -810,6 +830,12 @@ class Battle {
                 u.hp = (std::min)(u.maxHp, u.hp + (std::max)(1, dealt * static_cast<int>(e.amount) / 100));
                 say(who(u, user) + " absorbe energía.");
                 break;
+            case EffectSpec::Kind::TRAP:
+                if (t.trapTurns <= 0) { t.trapTurns = RandomUtil::integer(2, 5); say(who(t, tSlot) + " queda atrapado."); }
+                break;
+            case EffectSpec::Kind::SWITCH_OUT:
+                if (!u.fainted()) u.switchOut = true;
+                break;
             case EffectSpec::Kind::FLINCH:
                 if (!BattleRules::hasKind(*m_data, t, EffectSpec::Kind::FLINCH_IMMUNE)) t.flinched = true;
                 break;
@@ -833,11 +859,16 @@ class Battle {
                 f.hp = (std::max)(0, f.hp - (std::max)(1, f.maxHp / (f.status == Status::BURN ? BattleRules::BURN_DIVISOR : BattleRules::POISON_DIVISOR)));
                 say(who(f, slot) + " sufre por estar " + EffectSpec::statusName(f.status) + ".");
             }
+            if (!f.fainted() && f.trapTurns > 0) {
+                --f.trapTurns;
+                f.hp = (std::max)(0, f.hp - (std::max)(1, f.maxHp / BattleRules::TRAP_DIVISOR));
+                say(who(f, slot) + " sufre por estar atrapado.");
+            }
             if (!f.fainted() && f.status == Status::INFESTED) { // infestado: pierde velocidad cada turno
                 int& stage = f.stage(Stat::SPEED);
                 if (stage > -BattleRules::MAX_STAGE) { --stage; say(who(f, slot) + " pierde velocidad por la infestación."); tag(slot, 2, EffectSpec::statName(Stat::SPEED), static_cast<int>(Stat::SPEED), -1); }
             }
-            if (!f.fainted() && weather == Weather::SAND && !BattleRules::hasType(f, rock) && !BattleRules::hasType(f, ground) && !BattleRules::hasType(f, steel)) {
+            if (!f.fainted() && weather.has(EffectSpec::W_HEAT) && !BattleRules::hasType(f, rock) && !BattleRules::hasType(f, ground) && !BattleRules::hasType(f, steel)) {
                 f.hp = (std::max)(0, f.hp - (std::max)(1, f.maxHp / BattleRules::SAND_DIVISOR));
                 say(who(f, slot) + " sufre la tormenta de arena.");
             }
@@ -857,7 +888,7 @@ class Battle {
             if (!f.fainted() && BattleRules::isVolatile(f.status) && --f.statusTurns <= 0) { say(who(f, slot) + " ya no está " + EffectSpec::statusName(f.status) + "."); f.status = Status::NONE; }
             if (f.fainted()) { say(who(f, slot) + " se debilitó."); anim(slot, 3); m_onField[slot] = false; }
         }
-        if (m_weather != Weather::NONE && --m_weatherTurns <= 0) { say(std::string("Termina la ") + EffectSpec::weatherName(m_weather) + "."); m_weather = Weather::NONE; }
+        if (m_weather.any() && --m_weatherTurns <= 0) { say("Termina el clima."); m_weather = Weather{}; }
         m_coin = chance(0.5f);
         resolveFaints();
     }
@@ -892,6 +923,17 @@ class Battle {
             m_active[slot] = next;
             m_replaced[slot] = true;
             enter(slot);
+        }
+        for (const int slot : { 2, 3 }) { // retirada tras un movimiento de cambio (rival: entra el siguiente al momento)
+            if (m_active[slot] < 0 || !cur(slot).switchOut) continue;
+            cur(slot).switchOut = false;
+            const int next = nextReserve(1);
+            if (next >= 0 && !cur(slot).fainted()) switchTo(slot, next);
+        }
+        for (const int slot : { 0, 1 }) {
+            if (m_active[slot] < 0 || !cur(slot).switchOut) continue;
+            cur(slot).switchOut = false;
+            if (!cur(slot).fainted() && nextReserve(0) >= 0 && std::find(m_pending.begin(), m_pending.end(), slot) == m_pending.end()) m_pending.push_back(slot);
         }
         if (!anyAlive(0)) { finish(Outcome::LOST); return; }
         for (const int slot : { 0, 1 }) {

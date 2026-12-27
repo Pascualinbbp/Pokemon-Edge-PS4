@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdlib>
 #include <string>
 
 // Efecto de combate (tabla effect, columnas de combate): lo comparten los movimientos, las habilidades y los estados. 'self' = recae en quien lo usa; si no, en el rival.
@@ -7,6 +8,9 @@ struct EffectSpec {
     enum class Kind {
         NONE, STAT_STAGE, STATUS, HEAL_SELF, RECOIL, DRAIN, PROTECT, CRIT_BOOST, FLINCH, ACCURACY_BOOST,
         WEATHER,          // fija el clima (param)
+        TRAP,             // atrapa al objetivo 2-5 turnos: no puede salir y pierde 1/8 de sus PS por turno
+        SWITCH_OUT,       // tras golpear, el usuario se retira y entra un compañero
+        SYNERGY,          // el movimiento gana potencia si el compañero (dobles) comparte su tipo; se marca con '+'
         STAT_MULT,        // multiplica una estadística (param) por 'multiplier', si se cumple la condición
         EVASION_BOOST,    // evasión: los ataques rivales aciertan 1/multiplier (con la condición)
         TAG_BOOST,        // potencia los movimientos con la etiqueta 'param'
@@ -42,13 +46,22 @@ struct EffectSpec {
     };
     enum class Stat { ATTACK, DEFENSE, SP_ATTACK, SP_DEFENSE, SPEED, ACCURACY, EVASION, COUNT };
     enum class Status { NONE, BURN, SOAKED, ROOTED, PARALYSIS, FROZEN, CRUSHED, POISON, WEIGHED, DESTABILIZED, CONFUSED, INFESTED, CRACKED, POSSESSED, INDIGNANT, SWINDLED, RUSTED, BEWITCHED, STUNNED, COUNT };
-    enum class Weather { NONE, RAIN, SUN, SAND, SNOW };
+    // Clima de combate: hasta dos climas a la vez (ids de la tabla weather; 0 = ninguno). Cada clima es de un tipo.
+    struct Weather {
+        int a = 0, b = 0;
+        bool any() const { return a != 0 || b != 0; }
+        bool has(int id) const { return id != 0 && (a == id || b == id); }
+        bool operator==(const Weather& o) const { return a == o.a && b == o.b; }
+        bool operator!=(const Weather& o) const { return !(*this == o); }
+    };
+    // Ids de clima que usaban las habilidades antiguas (RAIN/SUN/SAND/SNOW) en la tabla weather.
+    static constexpr int W_SUN = 1, W_RAIN = 2, W_SNOW = 3, W_HEAT = 9;
     enum class Cond { ANY, RAIN, SUN, SAND, SNOW, STATUS, FULL_HP };
+    int weatherId = 0;            // WEATHER: id del clima que pone
 
     Kind kind = Kind::NONE;
     Stat stat = Stat::ATTACK;     // STAT_STAGE / STAT_MULT / ABSORB_TYPE: la estadística
     Status status = Status::NONE; // STATUS: el estado
-    Weather weather = Weather::NONE; // WEATHER: el clima
     Cond cond = Cond::ANY;        // condición para que actúe
     bool self = false;
     float amount = 0.0f;          // niveles (STAT_STAGE, CRIT_BOOST), % (HEAL_SELF, RECOIL, DRAIN, CHIP, HEAL_ALLY), potencia (WEAK_BOOST), PP (PP_DRAIN)
@@ -62,7 +75,7 @@ struct EffectSpec {
     static Kind parseKind(const std::string& t) {
         static const std::pair<const char*, Kind> N[] = {
             { "STAT_STAGE", Kind::STAT_STAGE }, { "STATUS", Kind::STATUS }, { "HEAL_SELF", Kind::HEAL_SELF }, { "RECOIL", Kind::RECOIL }, { "DRAIN", Kind::DRAIN }, { "PROTECT", Kind::PROTECT },
-            { "CRIT_BOOST", Kind::CRIT_BOOST }, { "FLINCH", Kind::FLINCH }, { "ACCURACY_BOOST", Kind::ACCURACY_BOOST }, { "WEATHER", Kind::WEATHER }, { "STAT_MULT", Kind::STAT_MULT },
+            { "CRIT_BOOST", Kind::CRIT_BOOST }, { "FLINCH", Kind::FLINCH }, { "ACCURACY_BOOST", Kind::ACCURACY_BOOST }, { "WEATHER", Kind::WEATHER }, { "TRAP", Kind::TRAP }, { "SWITCH_OUT", Kind::SWITCH_OUT }, { "SYNERGY", Kind::SYNERGY }, { "STAT_MULT", Kind::STAT_MULT },
             { "EVASION_BOOST", Kind::EVASION_BOOST }, { "TAG_BOOST", Kind::TAG_BOOST }, { "WEAK_BOOST", Kind::WEAK_BOOST }, { "STAB_BOOST", Kind::STAB_BOOST }, { "NORMALIZE", Kind::NORMALIZE },
             { "RESIST_SUPER", Kind::RESIST_SUPER }, { "RESIST_FULL_HP", Kind::RESIST_FULL_HP }, { "SURVIVE", Kind::SURVIVE }, { "ABSORB_TYPE", Kind::ABSORB_TYPE }, { "CHIP", Kind::CHIP },
             { "PP_DRAIN", Kind::PP_DRAIN }, { "CRIT_DAMAGE", Kind::CRIT_DAMAGE }, { "KLUTZ", Kind::KLUTZ }, { "MOLD_BREAKER", Kind::MOLD_BREAKER }, { "IGNORE_STAGES", Kind::IGNORE_STAGES },
@@ -82,7 +95,13 @@ struct EffectSpec {
         for (int i = 1; i < static_cast<int>(Status::COUNT); ++i) if (t == STATUS_CODES[i]) return static_cast<Status>(i);
         return Status::NONE;
     }
-    static Weather parseWeather(const std::string& t) { return t == "RAIN" ? Weather::RAIN : t == "SUN" ? Weather::SUN : t == "SAND" ? Weather::SAND : t == "SNOW" ? Weather::SNOW : Weather::NONE; }
+    static int parseWeather(const std::string& t) {
+        if (t == "RAIN") return W_RAIN;
+        if (t == "SUN") return W_SUN;
+        if (t == "SAND") return W_HEAT;
+        if (t == "SNOW") return W_SNOW;
+        return t.empty() ? 0 : std::atoi(t.c_str());
+    }
     static Cond parseCond(const std::string& t) {
         return t == "RAIN" ? Cond::RAIN : t == "SUN" ? Cond::SUN : t == "SAND" ? Cond::SAND : t == "SNOW" ? Cond::SNOW : t == "STATUS" ? Cond::STATUS : t == "FULL_HP" ? Cond::FULL_HP : Cond::ANY;
     }
@@ -91,5 +110,5 @@ struct EffectSpec {
         return N[static_cast<int>(s)];
     }
     static const char* statusName(Status s) { return STATUS_NAMES[static_cast<int>(s)]; }
-    static const char* weatherName(Weather w) { return w == Weather::RAIN ? "lluvia" : w == Weather::SUN ? "sol" : w == Weather::SAND ? "tormenta de arena" : w == Weather::SNOW ? "nieve" : ""; }
+
 };

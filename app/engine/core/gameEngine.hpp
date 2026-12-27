@@ -59,6 +59,7 @@ class GameEngine {
         scene.storage.restoreDex(save.dexSeen, save.dexCaught);
         scene.restoreIncubator(save.incubating);
         scene.storage.restoreFarm(save.farm);
+        scene.storage.restoreBuilders(save.builders);
         scene.farmWork.restore(save.farmClock);
         scene.restorePlots(save.farmPlots);
         scene.storage.dexProgress.restore(save.dexProgress);
@@ -80,6 +81,7 @@ class GameEngine {
         m_scene.storage.store(save.team, save.pc);
         m_scene.storage.storeDex(save.dexSeen, save.dexCaught);
         m_scene.storage.storeFarm(save.farm);
+        m_scene.storage.storeBuilders(save.builders);
         save.farmClock = m_scene.farmWork.clock(m_scene.atFarm());
         save.farmPlots = m_scene.storePlots();
         m_scene.storage.dexProgress.store(save.dexProgress);
@@ -174,7 +176,10 @@ class GameEngine {
     Scene::StationInfo stationInfo(int index) const { return m_scene.stationInfo(index); }
     bool upgradeStation(int index) { return m_scene.upgradeStation(index); }
     bool setStationOutput(int index, int nodeId) { return m_scene.setStationOutput(index, nodeId); }
-    int removeTool() const { return m_scene.removeTool(); }
+    int removeToolIndex() const { return m_scene.removeTool(); }
+    int moveToolIndex() const { return m_scene.moveTool(); }
+    int rotateToolIndex() const { return m_scene.rotateTool(); }
+    const std::vector<StationCategory>& stationCategories() const { return m_scene.data().stationCategories; }
     // Modo construcción: la partida sigue (los trabajadores trabajan) pero el jugador no se mueve; la cámara pasa a ser cenital y libre.
     bool enterBuild() { return m_scene.enterBuild(); }
     void exitBuild() { m_scene.exitBuild(); }

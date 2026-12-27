@@ -9,6 +9,7 @@
 #include "../gameState.hpp"
 #include "../style/guiCards.hpp"
 #include "../style/guiStyle.hpp"
+#include "../style/icons/hudIcons.hpp"
 #include "../style/icons/itemIcon.hpp"
 #include "../style/icons/typeIcons.hpp"
 #include "../../engine/core/gameEngine.hpp"
@@ -416,18 +417,26 @@ namespace BattleComponent {
                     }
                 }
                 bool infoClicked = false;
-                { // megaevolución y teracristalización: se marcan aquí y se aplican con el movimiento que se elija
-                    const float bw = 96.0f, bh = 30.0f;
-                    float bx = menuLeft - bw - 16.0f;
-                    if (battle->canMega(slot)) {
-                        ImGui::SetCursorScreenPos(ImVec2(bx, top));
-                        if (GuiCards::button("##mega", s.wantMega ? "MEGA: SÍ" : "MEGA", ImVec2(bw, bh), true, s.wantMega ? IM_COL32(220, 150, 40, 255) : IM_COL32(110, 80, 150, 255))) s.wantMega = !s.wantMega;
-                        bx -= bw + 8.0f;
-                    }
-                    if (battle->canTera(slot)) {
-                        ImGui::SetCursorScreenPos(ImVec2(bx, top));
-                        if (GuiCards::button("##tera", s.wantTera ? "TERA: SÍ" : "TERA", ImVec2(bw, bh), true, s.wantTera ? IM_COL32(60, 190, 200, 255) : IM_COL32(60, 110, 140, 255))) s.wantTera = !s.wantTera;
-                    }
+                { // megaevolución y teracristalización: botones redondos, centrados en vertical junto a los movimientos; se marcan y se aplican con el movimiento que se elija
+                    const float diameter = 58.0f, radius = diameter * 0.5f;
+                    const float centerX = menuLeft - radius - 16.0f, centerY = top + (4.0f * h + 3.0f * gap) * 0.5f;
+                    const bool mega = battle->canMega(slot), tera = battle->canTera(slot);
+                    const int count = (mega ? 1 : 0) + (tera ? 1 : 0);
+                    int index = 0;
+                    const auto roundButton = [&](const char* id, ImTextureID icon, bool& marked, ImU32 accent) {
+                        const float y = centerY + (static_cast<float>(index) - (count - 1) * 0.5f) * (diameter + 12.0f);
+                        ++index;
+                        ImGui::SetCursorScreenPos(ImVec2(centerX - radius, y - radius));
+                        if (ImGui::InvisibleButton(id, ImVec2(diameter, diameter))) marked = !marked;
+                        const bool over = ImGui::IsItemHovered();
+                        ImDrawList* bdl = ImGui::GetWindowDrawList();
+                        const ImVec2 c(centerX, y);
+                        bdl->AddCircleFilled(c, radius + 3.0f, marked ? accent : IM_COL32(20, 22, 32, 200), 40);
+                        bdl->AddImage(icon, ImVec2(c.x - radius, c.y - radius), ImVec2(c.x + radius, c.y + radius), ImVec2(0, 0), ImVec2(1, 1), marked || over ? IM_COL32(255, 255, 255, 255) : IM_COL32(255, 255, 255, 170));
+                        if (marked) bdl->AddCircle(c, radius + 3.0f, IM_COL32(255, 255, 255, 255), 40, 2.5f);
+                    };
+                    if (mega) roundButton("##mega", HudIcons::texture("sprites/ui/mega.png"), s.wantMega, IM_COL32(220, 150, 40, 255));
+                    if (tera) roundButton("##tera", HudIcons::texture("sprites/ui/tera.png"), s.wantTera, IM_COL32(60, 190, 200, 255));
                 }
                 for (int i = 0; i < MoveRules::MAX_KNOWN && !struggle && !committed; ++i) {
                     const float x = menuLeft, y = top + static_cast<float>(i) * (h + gap);
@@ -455,10 +464,11 @@ namespace BattleComponent {
                     std::snprintf(stats, sizeof(stats), "POT %s   PREC %s   PP %d/%d", move->power > 0 ? std::to_string(move->power).c_str() : "-", move->accuracy > 0 ? std::to_string(move->accuracy).c_str() : "-", me.pp[i], move->pp);
                     const float statsScale = 0.72f, statsWidth = GuiCards::textWidth(stats, statsScale);
                     const float leftEnd = x + 84.0f, statsLeft = x + w - 12.0f - statsWidth;
-                    float nameScale = 1.05f, nameWidth = GuiCards::textWidth(move->name.c_str(), nameScale);
-                    if (nameWidth > statsLeft - leftEnd - 12.0f) { nameScale = (std::max)(0.6f, nameScale * (statsLeft - leftEnd - 12.0f) / nameWidth); nameWidth = GuiCards::textWidth(move->name.c_str(), nameScale); }
+                    const std::string moveLabel = move->name + (move->effect.kind == EffectSpec::Kind::SYNERGY ? " +" : "");
+                    float nameScale = 1.05f, nameWidth = GuiCards::textWidth(moveLabel.c_str(), nameScale);
+                    if (nameWidth > statsLeft - leftEnd - 12.0f) { nameScale = (std::max)(0.6f, nameScale * (statsLeft - leftEnd - 12.0f) / nameWidth); nameWidth = GuiCards::textWidth(moveLabel.c_str(), nameScale); }
                     const float nameCenter = (std::clamp)(x + w * 0.5f, leftEnd + nameWidth * 0.5f + 6.0f, (std::max)(leftEnd + nameWidth * 0.5f + 6.0f, statsLeft - nameWidth * 0.5f - 6.0f)); // centrado en la tarjeta si cabe
-                    GuiCards::centeredText(dl, ImVec2(nameCenter, cy), ink, move->name.c_str(), nameScale);
+                    GuiCards::centeredText(dl, ImVec2(nameCenter, cy), ink, moveLabel.c_str(), nameScale);
                     GuiCards::centeredText(dl, ImVec2(statsLeft + statsWidth * 0.5f, cy), usable ? IM_COL32(255, 255, 255, 230) : IM_COL32(255, 255, 255, 110), stats, statsScale);
                     // Eficacia: texto pequeño centrado sobre el borde superior (nada si el daño es normal), con su propio contorno.
                     if (*effect.label) {
@@ -479,7 +489,7 @@ namespace BattleComponent {
                     if (const Move* move = data.move(me.moves[s.infoMove])) {
                         const float pw = 440.0f, ph = 96.0f, px = menuLeft - 16.0f - pw, py = menuBottom - ph;
                         GuiCards::panel(dl, ImVec2(px, py), ImVec2(px + pw, py + ph));
-                        GuiCards::text(dl, ImVec2(px + 14.0f, py + 8.0f), IM_COL32(255, 255, 255, 255), move->name.c_str(), 1.0f);
+                        GuiCards::text(dl, ImVec2(px + 14.0f, py + 8.0f), IM_COL32(255, 255, 255, 255), (move->name + (move->effect.kind == EffectSpec::Kind::SYNERGY ? " +" : "")).c_str(), 1.0f);
                         const Effect effect = firstFoe >= 0 && battle->occupied(firstFoe) && foes.size() == 1 ? effectiveness(data, *move, battle->fighter(firstFoe)) : Effect{ "", 0 };
                         if (*effect.label) GuiCards::chip(dl, ImVec2(px + pw - 14.0f - GuiCards::textWidth(effect.label, 0.7f) - 16.0f, py + 8.0f), effect.label, effect.color, 0.7f);
                         ImGui::SetCursorScreenPos(ImVec2(px + 14.0f, py + 34.0f));

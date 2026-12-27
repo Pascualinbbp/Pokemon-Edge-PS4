@@ -25,9 +25,15 @@ struct StationOutput {
     int minLevel = 1;
 };
 
+// Categoría del menú de construcción: solo nombre e icono.
+struct StationCategory {
+    int id = 0;
+    std::string name, sprite;
+};
+
 // Un tipo de estación: parcela de cultivo, parcela de árboles o mina.
 struct StationType {
-    enum class Role { CROP, TREE, MINE };
+    enum class Role { CROP, TREE, MINE, INCUBATOR };
     int id = -1;
     std::string name;
     std::string description;
@@ -37,6 +43,8 @@ struct StationType {
     float slotSize = 1.5f;   // lado de cada hueco de planta
     int slotColumns = 1;     // los huecos se reparten en una cuadrícula con estas columnas
     float reach = 1.9f;      // distancia a la que el jugador siembra en un hueco
+    int categoryId = 0;      // categoría del menú de construcción (tabla station_category)
+    std::string sprite;      // icono del artículo (assets/sprites/build/...)
     int gridW = 1, gridD = 1; // casillas que ocupa en la cuadrícula del modo construcción (ancho x fondo)
     int buildPrice = 0;      // construirla cuesta solo pokémonedas (las mejoras sí piden materiales)
     std::vector<StationLevel> levels;
@@ -44,8 +52,8 @@ struct StationType {
 
     int maxLevel() const { return static_cast<int>(levels.size()); }
     const StationLevel* at(int level) const { return level >= 1 && level <= maxLevel() ? &levels[static_cast<size_t>(level - 1)] : nullptr; }
-    int maxSlots() const { int slots = 1; for (const StationLevel& l : levels) slots = slots < l.slots ? l.slots : slots; return slots; }
-    bool plants() const { return role != Role::MINE; } // se siembra (cultivos y árboles) en lugar de extraer
+    int maxSlots() const { if (role == Role::INCUBATOR) return 0; int slots = 1; for (const StationLevel& l : levels) slots = slots < l.slots ? l.slots : slots; return slots; }
+    bool plants() const { return role == Role::CROP || role == Role::TREE; } // se siembra (cultivos y árboles) en lugar de extraer
 };
 
 // Un nivel de la base: cuántos pokémon trabajan en ella, cuántas estaciones de cada tipo caben y lo que cuesta llegar a él.

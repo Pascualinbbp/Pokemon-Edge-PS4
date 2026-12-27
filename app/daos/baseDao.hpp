@@ -28,13 +28,13 @@ class BaseDao {
 
     std::vector<StationType> findStations() const {
         std::vector<StationType> stations;
-        for (const auto& row : SqliteUtil::executeSelect("SELECT id, name, description, role, COALESCE(skill_id, -1) AS skill_id, size, slot_size, slot_columns, reach, grid_w, grid_d, build_price FROM station_type ORDER BY id;")) {
+        for (const auto& row : SqliteUtil::executeSelect("SELECT id, name, description, role, COALESCE(skill_id, -1) AS skill_id, size, slot_size, slot_columns, reach, grid_w, grid_d, build_price, COALESCE(category_id, 0) AS category_id, COALESCE(sprite, '') AS sprite FROM station_type ORDER BY id;")) {
             StationType type;
             type.id = DaoRow::integer(row, "id");
             type.name = DaoRow::text(row, "name");
             type.description = DaoRow::text(row, "description");
             const std::string& role = DaoRow::text(row, "role");
-            type.role = role == "TREE" ? StationType::Role::TREE : role == "MINE" ? StationType::Role::MINE : StationType::Role::CROP;
+            type.role = role == "TREE" ? StationType::Role::TREE : role == "MINE" ? StationType::Role::MINE : role == "INCUBATOR" ? StationType::Role::INCUBATOR : StationType::Role::CROP;
             type.skillId = DaoRow::integer(row, "skill_id");
             type.size = DaoRow::real(row, "size");
             type.slotSize = DaoRow::real(row, "slot_size");
@@ -43,6 +43,8 @@ class BaseDao {
             type.gridW = (std::max)(1, DaoRow::integer(row, "grid_w"));
             type.gridD = (std::max)(1, DaoRow::integer(row, "grid_d"));
             type.buildPrice = (std::max)(0, DaoRow::integer(row, "build_price"));
+            type.categoryId = DaoRow::integer(row, "category_id");
+            type.sprite = DaoRow::text(row, "sprite");
             stations.push_back(type);
         }
         for (const auto& row : SqliteUtil::executeSelect("SELECT station_type_id, level, slots, yield_percent, time_percent FROM station_level ORDER BY station_type_id, level;")) {
@@ -65,6 +67,12 @@ class BaseDao {
         }
         if (stations.empty()) Logger::logError("BASE_DAO", "La tabla station_type no existe o está vacía (falta aplicar neon_v72.sql y neon_v73.sql).");
         return stations;
+    }
+
+    std::vector<StationCategory> findCategories() const {
+        std::vector<StationCategory> list;
+        for (const auto& row : SqliteUtil::executeSelect("SELECT id, name, sprite FROM station_category ORDER BY id;")) list.push_back({ DaoRow::integer(row, "id"), DaoRow::text(row, "name"), DaoRow::text(row, "sprite") });
+        return list;
     }
 
     std::vector<Plantable> findPlantables() const {

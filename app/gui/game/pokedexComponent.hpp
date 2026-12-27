@@ -45,12 +45,15 @@ namespace PokedexComponent {
             const int columns = (std::max)(1, static_cast<int>((available + GAP) / (TILE_WIDTH + GAP)));
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(GAP, GAP));
             char number[16];
+            int shown = 0; // las formas regionales no tienen entrada propia: son el mismo pokémon que su especie base
             for (int i = 0; i < static_cast<int>(data.species.size()); ++i) {
                 const PokemonSpecies& species = data.species[i];
+                if (species.formOf >= 0) continue;
                 const PokemonStorage::DexState state = storage.dexState(species.id);
-                if (i % columns != 0) ImGui::SameLine();
+                if (shown % columns != 0) ImGui::SameLine();
+                ++shown;
                 const ImVec2 origin = ImGui::GetCursorScreenPos();
-                std::snprintf(number, sizeof(number), "N.%03d", i + 1);
+                std::snprintf(number, sizeof(number), "N.%03d", shown);
                 ImGui::PushID(species.id);
                 const ImU32 tone = state == PokemonStorage::DEX_UNSEEN || species.types.empty() ? IM_COL32(52, 54, 70, 255) : GuiCards::typeColor(species.types.front());
                 const bool picked = GuiCards::tile("##dex", ImVec2(TILE_WIDTH, TILE_HEIGHT), species.id == selectedId, tone,
@@ -225,7 +228,7 @@ namespace PokedexComponent {
         GuiCards::text(dl, ImVec2(detail::MARGIN + 140.0f, detail::MARGIN - 6.0f), IM_COL32(255, 255, 255, 255), "POKÉDEX", 1.6f);
         char counts[96];
         std::snprintf(counts, sizeof(counts), "Vistos: %d     Capturados: %d     Total: %d", storage.dexCount(PokemonStorage::DEX_SEEN),
-                      storage.dexCount(PokemonStorage::DEX_CAUGHT), static_cast<int>(data.species.size()));
+                      storage.dexCount(PokemonStorage::DEX_CAUGHT), static_cast<int>(std::count_if(data.species.begin(), data.species.end(), [](const PokemonSpecies& s) { return s.formOf < 0; })));
         GuiCards::text(dl, ImVec2(screen.x - detail::MARGIN - GuiCards::textWidth(counts, 1.1f), detail::MARGIN - 2.0f), IM_COL32(255, 215, 90, 255), counts, 1.1f);
 
         if (const int pending = storage.dexProgress.claimableCount(-1); pending > 0) {

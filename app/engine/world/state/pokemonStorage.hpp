@@ -58,6 +58,7 @@ class PokemonStorage {
     public:
     static constexpr int TEAM_SIZE = 6;
     static constexpr int PC_CAPACITY = 120;
+    static constexpr int BUILDER_SLOTS = 2; // huecos propios de los constructores (aparte de los trabajadores)
     static constexpr int FARM_SLOTS = 8; // máximo de pokémon que pueden trabajar en el hogar (con el nivel de la base más alto)
 
     enum class LevelResult { NONE, LEVELED, EVOLVED };
@@ -67,6 +68,7 @@ class PokemonStorage {
         m_team.clear();
         m_pc.clear();
         m_farm.clear();
+        m_builders.clear();
         m_autoMin = IvRules::Rank::D;
         m_active = 0;
         m_dex.assign(data.species.size(), DEX_UNSEEN);
@@ -77,8 +79,13 @@ class PokemonStorage {
 
     // --- Pokédex: cada especie está sin ver, vista o capturada (una vez capturada no vuelve atrás). ---
     enum DexState : unsigned char { DEX_UNSEEN = 0, DEX_SEEN = 1, DEX_CAUGHT = 2 };
+    // Una forma regional cuenta en la entrada de su especie base (es el mismo pokémon).
+    int dexKey(int speciesId) const {
+        const int at = m_data->speciesIndex(speciesId);
+        return at >= 0 && m_data->species[static_cast<size_t>(at)].formOf >= 0 ? m_data->species[static_cast<size_t>(at)].formOf : speciesId;
+    }
     DexState dexState(int speciesId) const {
-        const int index = m_data->speciesIndex(speciesId);
+        const int index = m_data->speciesIndex(dexKey(speciesId));
         return index >= 0 && index < static_cast<int>(m_dex.size()) ? static_cast<DexState>(m_dex[index]) : DEX_UNSEEN;
     }
     void markSeen(int speciesId) { markDex(speciesId, DEX_SEEN); }
@@ -93,6 +100,32 @@ class PokemonStorage {
     const std::vector<OwnedPokemon>& farm() const { return m_farm; } // los que trabajan en la granja (salen del PC; no cuentan como equipo)
     int farmSlots() const { return m_farmSlots; } // huecos abiertos: uno más por cada nivel de la base
     void setFarmSlots(int slots) { m_farmSlots = (std::clamp)(slots, 1, FARM_SLOTS); }
+    const std::vector<OwnedPokemon>& builders() const { return m_builders; }
+    // Del PC a un hueco de constructor (si está ocupado, intercambian).
+    bool sendToBuilders(int pcIndex, int slot = -1) {
+        if (pcIndex < 0 || pcIndex >= static_cast<int>(m_pc.size())) return false;
+        if (slot >= 0 && slot < static_cast<int>(m_builders.size())) { std::swap(m_pc[pcIndex], m_builders[slot]); return true; }
+        if (static_cast<int>(m_builders.size()) >= BUILDER_SLOTS) return false;
+        m_builders.push_back(m_pc[pcIndex]);
+        m_pc.erase(m_pc.begin() + pcIndex);
+        return true;
+    }
+    bool recallFromBuilders(int slot) {
+        if (slot < 0 || slot >= static_cast<int>(m_builders.size()) || pcFull()) return false;
+        m_pc.push_back(m_builders[slot]);
+        m_builders.erase(m_builders.begin() + slot);
+        return true;
+    }
+    void storeBuilders(std::vector<std::string>& out) const { out = encode(m_builders); }
+    void restoreBuilders(const std::vector<std::string>& in) {
+        m_builders.clear();
+        for (const std::string& text : in) {
+            std::vector<OwnedPokemon> one;
+            decode(text, one);
+            for (OwnedPokemon& owned : one) (static_cast<int>(m_builders.size()) >= BUILDER_SLOTS ? m_pc : m_builders).push_back(std::move(owned));
+        }
+        for (const OwnedPokemon& owned : m_builders) markDex(owned.speciesId, DEX_CAUGHT);
+    }
     bool farmFull() const { return static_cast<int>(m_farm.size()) >= m_farmSlots; }
 
     // Manda un pokémon del PC a trabajar en la granja (al hueco 'slot' si está libre; si está ocupado, intercambian). Devuelve false si no se pudo.
@@ -114,7 +147,7 @@ class PokemonStorage {
     }
     bool teamFull() const { return static_cast<int>(m_team.size()) >= TEAM_SIZE; }
     bool pcFull() const { return static_cast<int>(m_pc.size()) >= PC_CAPACITY; }
-    bool empty() const { return m_team.empty() && m_pc.empty() && m_farm.empty(); }
+    bool empty() const { return m_team.empty() && m_pc.empty() && m_farm.empty() && m_builders.empty(); }
 
     // El pokémon que acompaña al jugador: uno del equipo. Cambiarlo no altera el orden del equipo.
     const OwnedPokemon* active() const { return m_team.empty() ? nullptr : &m_team[m_active]; }
@@ -186,6 +219,9 @@ class PokemonStorage {
     bool teamWiped() const { return !m_team.empty() && nextUsable() < 0; }
     // Centro pokémon: todo el equipo recupera sus PS.
     void healTeam() { for (OwnedPokemon& owned : m_team) { owned.hp = -1; owned.pp = { -1, -1, -1, -1 }; } }
+    void healAll() { // la enfermera cura el equipo, el PC y los pokémon de la base
+        for (std::vector<OwnedPokemon>* list : { &m_team, &m_pc, &m_farm, &m_builders }) for (OwnedPokemon& owned : *list) { owned.hp = -1; owned.pp = { -1, -1, -1, -1 }; }
+    }
 
     // Un pokémon recién capturado va al equipo y, si está lleno, al PC. Devuelve false si no hay sitio en ninguno.
     bool add(const OwnedPokemon& owned, bool& sentToPc) {
@@ -248,7 +284,7 @@ class PokemonStorage {
     }
 
     // --- Liberar ---
-    // El pokémon inicial (el que lleva la pokéball exclusiva) nunca se libera; el equipo no puede quedarse vacío.
+    // El pokémon inicial (el que lleva la pokéball exclusiva) nunca se libera; el resto sí, aunque el equipo se quede vacío.
     bool bound(const OwnedPokemon& owned) const {
         const PokeballType* ball = m_data->ball(owned.ballId);
         return ball && !ball->obtainable;
@@ -256,7 +292,7 @@ class PokemonStorage {
 
     bool canRelease(bool inTeam, int index) const {
         const std::vector<OwnedPokemon>& list = inTeam ? m_team : m_pc;
-        return index >= 0 && index < static_cast<int>(list.size()) && !bound(list[index]) && !(inTeam && m_team.size() <= 1);
+        return index >= 0 && index < static_cast<int>(list.size()) && !bound(list[index]);
     }
 
     // Libera los pokémon indicados (índices del equipo y del PC). Devuelve cuántos se liberaron.
@@ -507,7 +543,7 @@ class PokemonStorage {
                 entry.rank = IvRules::rank(owned.ivCaps);
                 dexProgress.ranked(owned.speciesId, entry.rank);
                 entry.reward = ResearchRules::reward(*m_data, *species, owned.level, owned.shiny);
-                const bool drop = !owned.shiny && !bound(owned) && entry.rank < m_autoMin && (&list != &m_team || m_team.size() > 1);
+                const bool drop = !owned.shiny && !bound(owned) && entry.rank < m_autoMin;
                 entry.released = drop;
                 report.total += entry.reward;
                 report.entries.push_back(entry);
@@ -571,7 +607,7 @@ class PokemonStorage {
     static constexpr char SEPARATOR = '|';
 
     void markDex(int speciesId, DexState state) {
-        const int index = m_data->speciesIndex(speciesId);
+        const int index = m_data->speciesIndex(dexKey(speciesId));
         if (index >= 0 && index < static_cast<int>(m_dex.size()) && m_dex[index] < state) m_dex[index] = state;
     }
     std::vector<unsigned char> m_dex;
@@ -688,6 +724,7 @@ class PokemonStorage {
     std::vector<OwnedPokemon> m_team;
     std::vector<OwnedPokemon> m_pc;
     std::vector<OwnedPokemon> m_farm;
+    std::vector<OwnedPokemon> m_builders;
     int m_farmSlots = 2;
     IvRules::Rank m_autoMin = IvRules::Rank::D;
     MedicineUse m_medicine;

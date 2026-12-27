@@ -82,3 +82,10 @@ El detalle de cada versión está en el [Historial de la base de datos](21-histo
 ---
 
 Anterior: [Interfaz](13-interfaz.md)  |  [Índice](../README.md)  |  Siguiente: [Historial de la base de datos](21-historial-base-de-datos.md)
+
+## Cambios v91
+- `item_gift` se fusiona en `item` (`gift_every`, `gift_reward_id`); la tabla desaparece.
+- Formas regionales dentro de `pokemon_form` (`selection='REGION'`, forma 100+); las tablas hijas llevan columna `form`; ya no hay filas regionales duplicadas en `pokemon`.
+- `station_category` y `station_type.category_id/sprite` para el menú de construcción; ajuste `base.build_seconds`.
+- `move` regenerada (474), nuevos efectos 230-244 y 250+id de clima, 28 habilidades nuevas, hábitats acuáticos depurados.
+- Modelos fijos en `assets/models/world/*.glb` (máquina, estatua, portal, incubadora, terminal, mesas `station_<id>`).

@@ -45,6 +45,7 @@ class DatabaseManager {
         const BaseDao base;
         data.baseLevels = base.findLevels();
         data.stations = base.findStations();
+        data.stationCategories = base.findCategories();
         data.plantables = base.findPlantables();
         data.species = PokemonSpeciesDao().findAll();
         data.abilities = AbilityDao().findAll();

@@ -28,6 +28,7 @@ namespace Base {
         float ghostX = Crops::Farm::X, ghostZ = Crops::Farm::Z, ghostYaw = 0.0f;
         float ghostHalfX = 1.0f, ghostHalfZ = 1.0f; // mitad de lo que ocupa la pieza elegida (con su giro)
         bool hasGhost = false, valid = false;
+        int carry = -1;                   // mover: estación que se lleva en la mano
         int target = -1;                  // retirar / mejorar: estación que apunta el ratón
         std::string hint;
     };

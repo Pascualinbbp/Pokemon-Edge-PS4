@@ -8,7 +8,7 @@
 // en tiempo real (igual que contra los salvajes) o por turnos (combate integrado con menú).
 class Trainer {
     public:
-    enum class Style { REAL_TIME, TURN_BASED, DOUBLES, SHOP }; // DOUBLES: por turnos 2 contra 2; SHOP: no combate, es el tendero
+    enum class Style { REAL_TIME, TURN_BASED, DOUBLES, SHOP, NURSE, SEEDS }; // DOUBLES: por turnos 2 contra 2; SHOP: no combate, es el tendero; NURSE: cura a todos los pokémon
 
     static constexpr float WIDTH = 0.6f;
     static constexpr float HEIGHT = 1.8f;

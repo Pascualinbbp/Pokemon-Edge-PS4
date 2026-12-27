@@ -52,6 +52,7 @@ class SaveManager {
         j["pokemon"]["team"] = data.team;
         j["pokemon"]["pc"] = data.pc;
         j["pokemon"]["farm"] = data.farm;
+        j["pokemon"]["builders"] = data.builders;
         j["pokemon"]["farmClock"] = data.farmClock;
         j["pokemon"]["starterChosen"] = data.starterChosen;
         j["pokemon"]["farmPlots"] = data.farmPlots;
@@ -96,6 +97,7 @@ class SaveManager {
         data.team = JsonUtil::find<std::vector<std::string>>(j, { "pokemon", "team" }).value_or(std::vector<std::string>{});
         data.pc = JsonUtil::find<std::vector<std::string>>(j, { "pokemon", "pc" }).value_or(std::vector<std::string>{});
         data.farm = JsonUtil::find<std::vector<std::string>>(j, { "pokemon", "farm" }).value_or(std::vector<std::string>{});
+        data.builders = JsonUtil::find<std::vector<std::string>>(j, { "pokemon", "builders" }).value_or(std::vector<std::string>{});
         data.farmClock = JsonUtil::find<long long>(j, { "pokemon", "farmClock" }).value_or(0);
         data.starterChosen = JsonUtil::find<bool>(j, { "pokemon", "starterChosen" }).value_or(!data.team.empty() || !data.pc.empty() || !data.farm.empty()); // guardados de antes: ya lo habían elegido si tenían pokémon
         data.farmPlots = JsonUtil::find<std::vector<std::string>>(j, { "pokemon", "farmPlots" }).value_or(std::vector<std::string>{});

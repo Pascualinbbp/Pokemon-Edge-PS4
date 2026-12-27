@@ -19,7 +19,7 @@ namespace SoftShaders {
     namespace Frm {
         constexpr int INV_SKY = 0, LIGHT_VP = 16, LIGHT_DIR = 32, LIGHT_COLOR = 36, AMBIENT_SKY = 40, AMBIENT_GROUND = 44, SUN_DIR = 48, MOON_DIR = 52,
                       SKY_ZENITH = 56, SKY_HORIZON = 60, SKY_PARAMS = 64, SHADOW_PARAMS = 68, CAMERA_POS = 72, ENV = 76, FOG_COLOR = 80, LAMP_POS = 84,
-                      LAMP_COLOR = 116, KEY_POS = 148, FLOATS = 152;
+                      LAMP_COLOR = 116, KEY_POS = 148, LAMP_VP = 152, LAMP_LIGHT = 168, LAMP_SRC = 172, ATLAS = 176, FLOATS = 180;
     }
     constexpr int MODEL_UV_VARYING = 6; // col.xy dentro de los varying de los objetos iluminados
 
@@ -60,22 +60,42 @@ namespace SoftShaders {
         return (a * (1 - ax) + b * ax) * (1 - ay) + (c * (1 - ax) + d * ax) * ay;
     }
 
-    inline float shadowFactor(const Env& e, V3 wpos, V3 n, float ndl) {
-        const float* f = e.frame;
+    // Fracción de luz que llega a un punto desde una luz con su propio mapa de sombras. 'vp' = matriz de esa luz; 'point' = luz puntual (perspectiva).
+    inline float shadowFrom(const SoftDepthMap* map, const float* f, const float* vp, bool point, V3 wpos, V3 n, float ndl) {
+        const float* atlas = f + Frm::ATLAS; // un solo mapa con dos zonas: sol/luna a la izquierda, lámpara a la derecha
         const float sp[4] = { f[Frm::SHADOW_PARAMS], f[Frm::SHADOW_PARAMS + 1], f[Frm::SHADOW_PARAMS + 2], f[Frm::SHADOW_PARAMS + 3] };
         float lp[4];
         const float off = sp[1] * (1.0f + 3.0f * (1.0f - ndl)); // con luz rasante el desplazamiento por la normal crece
-        mulRow(f + Frm::LIGHT_VP, wpos.x + n.x * off, wpos.y + n.y * off, wpos.z + n.z * off, 1.0f, lp);
+        mulRow(vp, wpos.x + n.x * off, wpos.y + n.y * off, wpos.z + n.z * off, 1.0f, lp);
         if (lp[3] <= 0.0001f) return 1.0f; // detrás de la luz puntual
         lp[0] /= lp[3]; lp[1] /= lp[3]; lp[2] /= lp[3]; // proyección en perspectiva (luz puntual); en la direccional w vale 1
         const float u = lp[0] * 0.5f + 0.5f, v = lp[1] * -0.5f + 0.5f;
-        const float depth = lp[2] - sp[2] * (f[Frm::KEY_POS + 3] > 0.0f ? 6.0f : 1.0f);
-        if (u < 0.0f || u > 1.0f || v < 0.0f || v > 1.0f || lp[2] > 1.0f || !e.shadow) return 1.0f;
+        const float depth = lp[2] - sp[2] * (point ? 6.0f : 1.0f);
+        if (u < 0.0f || u > 1.0f || v < 0.0f || v > 1.0f || lp[2] > 1.0f || !map) return 1.0f;
+        const float texel = point ? sp[3] * sp[0] : sp[0];
+        const float scaleU = point ? atlas[1] : atlas[0], offsetU = point ? atlas[3] : 0.0f, scaleV = point ? atlas[2] : 1.0f;
         float sum = 0.0f;
         for (int y = 0; y <= 1; ++y)
-            for (int x = 0; x <= 1; ++x) sum += sampleShadow(*e.shadow, u + (x - 0.5f) * sp[0], v + (y - 0.5f) * sp[0], depth);
+            for (int x = 0; x <= 1; ++x) sum += sampleShadow(*map, (u + (x - 0.5f) * texel) * scaleU + offsetU, (v + (y - 0.5f) * texel) * scaleV, depth);
         const float edge = maxf(std::fabs(u * 2.0f - 1.0f), std::fabs(v * 2.0f - 1.0f));
         return lerp(sum * 0.25f, 1.0f, smoothstep(0.80f, 1.0f, edge)); // la sombra se funde hacia el borde del mapa
+    }
+
+    // El sol o la luna: luz direccional con su mapa. Bajo tierra el suelo la tapa solo.
+    inline float shadowFactor(const Env& e, V3 wpos, V3 n, float ndl) { return shadowFrom(e.shadow, e.frame, e.frame + Frm::LIGHT_VP, false, wpos, n, ndl); }
+
+    // La lámpara o el cristal más cercano (luz puntual con su propio mapa): luz que llega al punto.
+    inline V3 lampLight(const Env& e, V3 wpos, V3 n) {
+        const float* f = e.frame;
+        const float reach = f[Frm::LAMP_LIGHT + 3];
+        if (reach <= 0.0f) return { 0.0f, 0.0f, 0.0f };
+        const V3 d = V3{ f[Frm::LAMP_SRC], f[Frm::LAMP_SRC + 1], f[Frm::LAMP_SRC + 2] } - wpos;
+        const float dist = length(d);
+        float strength = saturate(1.0f - dist / reach);
+        strength *= strength;
+        const float ndl = saturate(dot(n, d * (1.0f / maxf(dist, 0.001f))));
+        if (ndl <= 0.0f || strength <= 0.0f) return { 0.0f, 0.0f, 0.0f };
+        return f3(f, Frm::LAMP_LIGHT) * (ndl * strength * shadowFrom(e.shadow, f, f + Frm::LAMP_VP, true, wpos, n, ndl));
     }
 
     // Dirección hacia la luz que proyecta sombras y su fuerza: el sol y la luna son direccionales; una lámpara es puntual y se apaga con la distancia.
@@ -147,7 +167,7 @@ namespace SoftShaders {
         const V3 col = { in[6], in[7], in[8] };
         const V3 tint = f3(ob, Obj::TINT);
         const V3 albedo = lerp(col, col * tint, in[9]);
-        const V3 shaded = albedo * (ambient + f3(f, Frm::LIGHT_COLOR) * (diffuse * lit));
+        const V3 shaded = albedo * (ambient + f3(f, Frm::LIGHT_COLOR) * (diffuse * lit) + lampLight(e, wpos, n));
         put(out, applyEnv(e, saturate(lerp(shaded, albedo, ob[Obj::TINT + 3])), wpos), 1.0f);
         return true;
     }
@@ -173,7 +193,7 @@ namespace SoftShaders {
         const float redness = saturate((tex.x - maxf(tex.y, tex.z)) * 3.0f) * in[8];
         const V3 tint = f3(ob, Obj::TINT);
         const V3 albedo = lerp(tex, tint * saturate(tex.x * 1.1f + 0.05f), redness);
-        const V3 shaded = albedo * (ambient + f3(f, Frm::LIGHT_COLOR) * (diffuse * lit));
+        const V3 shaded = albedo * (ambient + f3(f, Frm::LIGHT_COLOR) * (diffuse * lit) + lampLight(e, wpos, n));
         put(out, applyEnv(e, saturate(lerp(shaded, albedo, ob[Obj::TINT + 3])), wpos), 1.0f);
         return true;
     }

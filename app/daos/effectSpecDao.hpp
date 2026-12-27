@@ -14,7 +14,7 @@ namespace EffectSpecDao {
         const std::string& param = DaoRow::text(row, "param");
         if (spec.kind == EffectSpec::Kind::STAT_STAGE || spec.kind == EffectSpec::Kind::STAT_MULT || spec.kind == EffectSpec::Kind::ABSORB_TYPE) spec.stat = EffectSpec::parseStat(param);
         if (spec.kind == EffectSpec::Kind::STATUS) spec.status = EffectSpec::parseStatus(param);
-        if (spec.kind == EffectSpec::Kind::WEATHER) spec.weather = EffectSpec::parseWeather(param);
+        if (spec.kind == EffectSpec::Kind::WEATHER) spec.weatherId = EffectSpec::parseWeather(param);
         spec.param = param;
         spec.cond = EffectSpec::parseCond(DaoRow::text(row, "condition"));
         spec.self = DaoRow::text(row, "target") == "SELF";

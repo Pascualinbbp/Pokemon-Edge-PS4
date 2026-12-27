@@ -59,6 +59,8 @@ struct Evolution {
 // Pokémon (tabla pokemon): todos sus datos en una fila.
 struct PokemonSpecies {
     int id = -1;
+    int formOf = -1;          // forma regional: id de la especie base (tabla pokemon_form, REGION); -1 = es la especie base
+    std::string formLabel;    // región de la forma (Alola, Galar...)
     std::string name;
     std::string description;
     int skillId = -1;       // habilidad del mundo (talar, picar, regar...)

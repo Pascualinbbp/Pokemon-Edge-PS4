@@ -68,6 +68,11 @@ namespace {
     constexpr UINT kShadowMapSize = 2048;
     constexpr float kShadowHalfExtent = 64.0f;
 #endif
+#if defined(__ORBIS__)
+    constexpr UINT kLampMapSize = 512;
+#else
+    constexpr UINT kLampMapSize = 1024;
+#endif
     constexpr float kShadowCasterRange = kShadowHalfExtent * 0.92f; // los árboles más lejos del foco no proyectan sombra (ya cae fuera del mapa o en su borde fundido)
     constexpr float kShadowFullLod = 12.0f; // (sin uso: la sombra de los árboles usa una única malla)    // solo los árboles tan cerca del foco proyectan su sombra con el modelo medio; el resto con el más simple (la sombra no cambia de forma con la distancia a la cámara)
     constexpr float kLightDistance = 400.0f;
@@ -108,7 +113,11 @@ namespace {
             float4 FogColor;
             float4 LampPos[8];   // xyz = posición, w = alcance
             float4 LampColor[8];
-            float4 KeyPos;       // xyz = posición de la luz que proyecta sombras, w = su alcance (0 = luz direccional: sol o luna)
+            float4 KeyPos;       // (sin uso)
+            matrix LampViewProj; // lámpara de la cueva con su propio mapa de sombras
+            float4 LampLight;    // rgb = su luz, w = alcance (0 = apagada)
+            float4 LampSource;   // xyz = su posición
+            float4 ShadowAtlas;  // un solo mapa de sombras con dos zonas (sol y lámpara): ver Renderer3D
         }
         Texture2D ShadowMap : register(t0);
         SamplerComparisonState ShadowSampler : register(s0);
@@ -141,10 +150,41 @@ namespace {
             float sum = 0.0f;
             [unroll] for (int y = 0; y <= 1; ++y) { // 2x2 lecturas con comparación por hardware (cada una ya filtra en bilineal): borde suave y mucho más barato
                 [unroll] for (int x = 0; x <= 1; ++x) {
-                    sum += ShadowMap.SampleCmpLevelZero(ShadowSampler, uv + (float2(x, y) - 0.5f) * ShadowParams.x, depth);
+                    sum += ShadowMap.SampleCmpLevelZero(ShadowSampler, float2((uv.x + (x - 0.5f) * ShadowParams.x) * ShadowAtlas.x, uv.y + (y - 0.5f) * ShadowParams.x), depth);
                 }
             }
             return lerp(sum * 0.25f, 1.0f, edgeFade);
+        }
+
+        // Luz de la lámpara de la cueva en un punto, con su propia sombra (luz puntual: la sombra sale de la lámpara, no de donde esté el jugador).
+        float3 LampIrradiance(float3 wpos, float3 n) {
+            if (LampLight.w <= 0.0f) return float3(0.0f, 0.0f, 0.0f);
+            float3 d = LampSource.xyz - wpos;
+            float dist = length(d);
+            float strength = saturate(1.0f - dist / LampLight.w);
+            strength *= strength;
+            float ndl = saturate(dot(n, d / max(dist, 0.001f)));
+            if (ndl <= 0.0f || strength <= 0.0f) return float3(0.0f, 0.0f, 0.0f);
+            float off = ShadowParams.y * (1.0f + 3.0f * (1.0f - ndl));
+            float4 lp = mul(float4(wpos + n * off, 1.0f), LampViewProj);
+            float lit = 1.0f;
+            if (lp.w > 0.0001f) {
+                lp.xyz /= lp.w;
+                float2 uv = lp.xy * float2(0.5f, -0.5f) + 0.5f;
+                if (uv.x >= 0.0f && uv.x <= 1.0f && uv.y >= 0.0f && uv.y <= 1.0f && lp.z <= 1.0f) {
+                    float depth = lp.z - ShadowParams.z * 6.0f;
+                    float2 edge = abs(uv * 2.0f - 1.0f);
+                    float edgeFade = smoothstep(0.80f, 1.0f, max(edge.x, edge.y));
+                    float sum = 0.0f;
+                    [unroll] for (int y = 0; y <= 1; ++y) {
+                        [unroll] for (int x = 0; x <= 1; ++x) {
+                            sum += ShadowMap.SampleCmpLevelZero(ShadowSampler, float2((uv.x + (x - 0.5f) * ShadowParams.w) * ShadowAtlas.y + ShadowAtlas.w, (uv.y + (y - 0.5f) * ShadowParams.w) * ShadowAtlas.z), depth);
+                        }
+                    }
+                    lit = lerp(sum * 0.25f, 1.0f, edgeFade);
+                }
+            }
+            return LampLight.rgb * (ndl * strength * lit);
         }
 
         // Luz que proyecta sombras en un punto: dirección hacia la luz y fuerza. El sol y la luna son direccionales; una lámpara es una luz puntual
@@ -189,7 +229,7 @@ namespace {
             float3 ambient = lerp(AmbientGround.rgb, AmbientSky.rgb, n.y * 0.5f + 0.5f);
             // El alfa del vértice indica cuánto se tiñe (1 = todo, 0 = conserva su color); el alfa del tinte es el brillo propio.
             float3 albedo = lerp(input.col.rgb, input.col.rgb * Tint.rgb, input.col.a);
-            float3 shaded = albedo * (ambient + LightColor.rgb * diffuse * lit);
+            float3 shaded = albedo * (ambient + LightColor.rgb * diffuse * lit + LampIrradiance(input.wpos, n));
             return float4(ApplyEnv(saturate(lerp(shaded, albedo, Tint.a)), input.wpos), 1.0f);
         }
 
@@ -212,7 +252,7 @@ namespace {
             float3 tex = ModelTexture.Sample(ModelSampler, input.col.xy).rgb;
             float redness = saturate((tex.r - max(tex.g, tex.b)) * 3.0f) * input.col.z;
             float3 albedo = lerp(tex, Tint.rgb * saturate(tex.r * 1.1f + 0.05f), redness);
-            float3 shaded = albedo * (ambient + LightColor.rgb * diffuse * lit);
+            float3 shaded = albedo * (ambient + LightColor.rgb * diffuse * lit + LampIrradiance(input.wpos, n));
             return float4(ApplyEnv(saturate(lerp(shaded, albedo, Tint.a)), input.wpos), 1.0f);
         }
 
@@ -1043,7 +1083,7 @@ void Renderer3D::init(ID3D11Device* device) {
     D3dUtil::check(device->CreateRasterizerState(&noCull, &m_noCull), "CreateRasterizerState (no cull)");
 
     D3D11_TEXTURE2D_DESC shadowDesc = {};
-    shadowDesc.Width = kShadowMapSize;
+    shadowDesc.Width = kShadowMapSize + kLampMapSize; // un solo mapa: el sol y la luna a la izquierda, la lámpara de la cueva a la derecha
     shadowDesc.Height = kShadowMapSize;
     shadowDesc.MipLevels = 1;
     shadowDesc.ArraySize = 1;
@@ -2016,10 +2056,13 @@ void Renderer3D::addStarterMachine(const Scene& scene) {
     const auto cylinder = [&](float radius, float y0, float height, const XMFLOAT4& color) { add(m_cylinder, XMMatrixScaling(radius, height, radius) * XMMatrixTranslation(0.0f, y0, 0.0f) * place, color); };
     const auto box = [&](const XMFLOAT3& size, const XMFLOAT3& at, const XMFLOAT4& color) { add(m_cube, XMMatrixScaling(size.x, size.y, size.z) * XMMatrixTranslation(at.x, at.y, at.z) * place, color); };
     const XMFLOAT4 dark = { 0.20f, 0.22f, 0.28f, 0.0f }, steel = { 0.78f, 0.80f, 0.85f, 0.0f }, trim = { 0.90f, 0.20f, 0.18f, 0.0f };
-    cylinder(deckR + 0.25f, 0.0f, 0.22f, dark);                       // zócalo
-    cylinder(deckR, 0.22f, deck - 0.22f - 0.10f, steel);              // cuerpo
-    cylinder(deckR + 0.06f, deck - 0.30f, 0.07f, trim);               // franja roja
-    cylinder(deckR + 0.04f, deck - 0.10f, 0.10f, dark);               // plataforma
+    const float hatch = machine.hatchRadius();
+    // El cuerpo, la franja y la plataforma son tubos con el agujero de la compuerta de verdad: lo que sale del compartimento sube por dentro, no atraviesa la chapa.
+    const auto tube = [&](float radius, float y0, float height, const XMFLOAT4& color) { add(ring(hatch / radius), XMMatrixScaling(radius, height, radius) * XMMatrixTranslation(0.0f, y0, 0.0f) * place, color); };
+    cylinder(deckR + 0.25f, 0.0f, 0.22f, dark);                       // zócalo (también es el fondo del compartimento)
+    tube(deckR, 0.22f, deck - 0.22f - 0.10f, steel);                  // cuerpo
+    tube(deckR + 0.06f, deck - 0.30f, 0.07f, trim);                   // franja roja
+    tube(deckR + 0.04f, deck - 0.10f, 0.10f, dark);                   // plataforma
     // pantallas en el cuerpo
     for (int i = 0; i < 4; ++i) {
         const float a = XM_PIDIV2 * static_cast<float>(i) + XM_PIDIV4;
@@ -2027,14 +2070,12 @@ void Renderer3D::addStarterMachine(const Scene& scene) {
     }
 
     // compartimento secreto del centro: compuerta circular con una tapa en forma de iris que se cierra sobre sí misma al abrirse y deja ver el hueco
-    const float hatch = machine.hatchRadius();
     const float opening = machine.refilled ? (std::min)(1.0f, machine.emerge * 3.0f) : 0.0f; // se abre en el primer tercio; luego suben las pokéballs
-    cylinder(hatch, deck + 0.0f, 0.012f, { 0.04f, 0.05f, 0.07f, 0.0f });                  // el hueco
-    cylinder(hatch + 0.035f, deck + 0.0f, 0.02f, { 0.95f, 0.78f, 0.22f, 0.5f });           // aro dorado alrededor de la compuerta
-    if (opening < 0.995f) {
+    add(ring(hatch / (hatch + 0.035f)), XMMatrixScaling(hatch + 0.035f, 0.008f, hatch + 0.035f) * XMMatrixTranslation(0.0f, deck + 0.0f, 0.0f) * place, { 0.95f, 0.78f, 0.22f, 0.5f }); // aro dorado: sobresale 8 mm de la plataforma (sin z-fighting)
+    if (opening < 0.995f) {   // la tapa va al ras de la plataforma y se encoge hacia el centro al abrirse
         const float lid = hatch * (1.0f - opening);
-        cylinder(lid, deck + 0.012f, 0.05f, { 0.55f, 0.58f, 0.64f, 0.0f });                // la tapa
-        cylinder(lid * 0.45f, deck + 0.06f, 0.012f, { 0.95f, 0.78f, 0.22f, 0.5f });        // sello dorado en el centro de la tapa
+        cylinder(lid, deck - 0.04f, 0.05f, { 0.55f, 0.58f, 0.64f, 0.0f });                // la tapa queda 1 cm por encima de la plataforma
+        cylinder(lid * 0.45f, deck + 0.010f, 0.006f, { 0.95f, 0.78f, 0.22f, 0.0f });      // sello dorado en el centro de la tapa (sobre ella, no coplanar)
     }
 
     // starterballs: cada una sobre su peana, en su hueco (la disposición garantiza que no se tocan)
@@ -2147,11 +2188,15 @@ void Renderer3D::addStatue(const Scene& scene) {
     const auto part = [&](const XMFLOAT3& size, const XMFLOAT3& at, const XMFLOAT3& color, float shine) {
         add(m_cube, XMMatrixScaling(size.x, size.y, size.z) * XMMatrixTranslation(p.x + at.x, p.y + at.y, p.z + at.z), { color.x, color.y, color.z, shine }, true);
     };
+    // Estatua fija: assets/models/world/statue.glb (pedestal, cuerpo, alas y cabeza); sin archivo se arma con cubos.
+    if (const RenderModel* baked = m_models.get(m_device, "world/statue", false)) addModel(*baked, XMMatrixTranslation(p.x, p.y, p.z), { 1.0f, 1.0f, 1.0f, 0.0f }, ModelPose());
+    else {
     part({ h * 2.0f, 0.35f, h * 2.0f }, { 0.0f, 0.175f, 0.0f }, { 0.46f, 0.47f, 0.52f }, 0.0f);          // base
     part({ h * 1.5f, 0.9f, h * 1.5f }, { 0.0f, 0.8f, 0.0f }, { 0.55f, 0.56f, 0.60f }, 0.0f);             // pedestal
     part({ 0.7f, 1.1f, 0.5f }, { 0.0f, 1.8f, 0.0f }, { 0.62f, 0.63f, 0.68f }, 0.0f);                     // cuerpo
     part({ 2.3f, 0.18f, 0.25f }, { 0.0f, 2.15f, -0.05f }, { 0.58f, 0.59f, 0.64f }, 0.0f);                // alas
     part({ 0.5f, 0.5f, 0.5f }, { 0.0f, 2.65f, 0.0f }, { 0.64f, 0.65f, 0.70f }, 0.0f);                    // cabeza
+    }
     add(m_star, XMMatrixScaling(0.45f, 0.45f, 0.45f) * XMMatrixRotationY(m_clock * 1.4f) * XMMatrixTranslation(p.x, p.y + 3.5f + 0.1f * std::sin(m_clock * 2.0f), p.z), { 1.0f, 0.88f, 0.4f, 1.0f }, false, DrawKind::GLOW);
     add(m_sphere, XMMatrixScaling(0.22f, 0.22f, 0.22f) * XMMatrixTranslation(p.x, p.y + 1.85f, p.z + 0.27f), { 0.4f, 0.9f, 1.0f, glow }, false, DrawKind::GLOW); // gema del pecho
 }
@@ -2160,16 +2205,21 @@ void Renderer3D::addStatue(const Scene& scene) {
 // rareza, brilla más cuanto más cerca de eclosionar y se agita al final.
 void Renderer3D::addIncubator(const Scene& scene) {
     const EggIncubator& inc = scene.incubator;
-    const XMFLOAT3& p = EggIncubator::POSITION;
-    const XMMATRIX place = XMMatrixRotationY(EggIncubator::YAW) * XMMatrixTranslation(p.x, p.y, p.z);
+    if (!inc.built) return;
+    const XMFLOAT3& p = inc.position;
+    const XMMATRIX place = XMMatrixRotationY(inc.yaw) * XMMatrixTranslation(p.x, p.y, p.z);
     const float W = EggIncubator::HALF;
     const auto part = [&](const XMFLOAT3& size, const XMFLOAT3& at, const XMFLOAT3& color, float glow) {
         add(m_cube, XMMatrixScaling(size.x, size.y, size.z) * XMMatrixTranslation(at.x, at.y, at.z) * place, { color.x, color.y, color.z, glow });
     };
+    // Carcasa fija: assets/models/world/incubator.glb; los huecos, pantallas, huevos y la cúpula siguen siendo dinámicos.
+    if (const RenderModel* baked = m_models.get(m_device, "world/incubator", false)) addModel(*baked, place, { 1.0f, 1.0f, 1.0f, 0.0f }, ModelPose());
+    else {
     part({ W * 2.0f, 0.3f, W * 2.0f }, { 0.0f, 0.15f, 0.0f }, { 0.22f, 0.24f, 0.30f }, 0.0f);                 // zócalo
     part({ W * 1.8f, 0.5f, W * 1.8f }, { 0.0f, 0.55f, 0.0f }, { 0.74f, 0.76f, 0.82f }, 0.0f);                // cuerpo
     part({ W * 1.84f, 0.06f, W * 1.84f }, { 0.0f, 0.83f, 0.0f }, { 0.90f, 0.20f, 0.18f }, 0.0f);             // franja roja
     part({ W * 1.5f, 0.05f, W * 1.5f }, { 0.0f, 0.88f, 0.0f }, { 0.16f, 0.18f, 0.24f }, 0.0f);               // bandeja
+    }
     static const XMFLOAT3 RARITY[8] = { { 0.7f, 0.7f, 0.7f }, { 0.78f, 0.86f, 0.72f }, { 0.45f, 0.80f, 0.45f }, { 0.35f, 0.62f, 0.95f }, { 0.70f, 0.42f, 0.92f }, { 0.95f, 0.78f, 0.25f }, { 0.95f, 0.42f, 0.30f }, { 1.0f, 0.2f, 0.2f } };
     for (int i = 0; i < EggIncubator::SLOTS; ++i) {
         const EggIncubator::Slot& slot = inc.slots[static_cast<size_t>(i)];
@@ -2223,11 +2273,16 @@ void Renderer3D::addMachine() {
         add(m_cube, XMMatrixScaling(size.x, size.y, size.z) * XMMatrixTranslation(at.x, at.y, at.z) * place, { color.x, color.y, color.z, glow });
     };
     constexpr float W = ResearchMachine::WIDTH, D = ResearchMachine::DEPTH, H = ResearchMachine::HEIGHT;
+    // Carcasa fija: assets/models/world/research_machine.glb (cuerpo, cabezal y antena); pantalla y franja siguen brillando aparte.
+    const RenderModel* baked = m_models.get(m_device, "world/research_machine", false);
+    if (baked) addModel(*baked, place, { 1.0f, 1.0f, 1.0f, 0.0f }, ModelPose());
+    else {
     part({ W, H * 0.62f, D }, { 0.0f, H * 0.31f, 0.0f }, { 0.34f, 0.38f, 0.46f }, 0.0f);                 // cuerpo
     part({ W * 0.9f, H * 0.34f, D * 0.8f }, { 0.0f, H * 0.62f + H * 0.17f, -D * 0.05f }, { 0.26f, 0.29f, 0.36f }, 0.0f); // cabezal
+    part({ 0.08f, 0.5f, 0.08f }, { W * 0.3f, H + 0.25f, 0.0f }, { 0.7f, 0.7f, 0.75f }, 0.0f);            // antena
+    }
     part({ W * 0.7f, H * 0.2f, 0.06f }, { 0.0f, H * 0.8f, D * 0.36f }, { 0.35f, 0.85f, 0.95f }, 0.9f);   // pantalla
     part({ W * 0.6f, 0.08f, 0.06f }, { 0.0f, H * 0.45f, D * 0.5f }, { 0.95f, 0.78f, 0.22f }, 0.5f);      // franja de luz
-    part({ 0.08f, 0.5f, 0.08f }, { W * 0.3f, H + 0.25f, 0.0f }, { 0.7f, 0.7f, 0.75f }, 0.0f);            // antena
 }
 
 // Portal: dos pilares y un dintel sobre una base, con un velo de luz que gira dentro (el color lo da el destino).
@@ -2238,10 +2293,14 @@ void Renderer3D::addPortal(const Portal& portal, const XMFLOAT3& accent) {
     };
     constexpr float W = Portal::WIDTH, H = Portal::HEIGHT;
     const XMFLOAT3 stone = { 0.30f, 0.32f, 0.40f };
+    // Marco fijo: assets/models/world/portal.glb (base, pilares y dintel); runas y velo de luz se dibujan aparte.
+    if (const RenderModel* baked = m_models.get(m_device, "world/portal", false)) addModel(*baked, place, { 1.0f, 1.0f, 1.0f, 0.0f }, ModelPose());
+    else {
     part({ W, 0.16f, W }, { 0.0f, 0.08f, 0.0f }, { 0.22f, 0.24f, 0.30f }, 0.0f);              // base
     part({ 0.28f, H, 0.28f }, { -W * 0.5f + 0.14f, H * 0.5f, 0.0f }, stone, 0.0f);            // pilares
     part({ 0.28f, H, 0.28f }, { W * 0.5f - 0.14f, H * 0.5f, 0.0f }, stone, 0.0f);
     part({ W, 0.28f, 0.28f }, { 0.0f, H - 0.14f, 0.0f }, stone, 0.0f);                         // dintel
+    }
     part({ 0.12f, 0.12f, 0.30f }, { -W * 0.5f + 0.14f, H * 0.6f, 0.0f }, accent, 0.9f);       // runas
     part({ 0.12f, 0.12f, 0.30f }, { W * 0.5f - 0.14f, H * 0.4f, 0.0f }, accent, 0.9f);
     const float pulse = 0.75f + 0.25f * std::sin(m_clock * 3.0f);
@@ -2252,6 +2311,51 @@ void Renderer3D::addPortal(const Portal& portal, const XMFLOAT3& accent) {
         add(m_star, XMMatrixScaling(size, size, size) * XMMatrixRotationY(m_clock * 2.0f + i) * XMMatrixTranslation(std::cos(a) * (W * 0.3f), 0.3f + t * (H - 0.6f), 0.0f) * place,
             { accent.x * 0.5f + 0.5f, accent.y * 0.5f + 0.5f, accent.z * 0.5f + 0.5f, 1.0f }, false);
     }
+}
+
+// Tubo hueco: radio exterior 1, altura 1 (se escala al dibujar), con tapa, base, pared exterior y pared interior. Sirve para agujeros redondos de verdad.
+Renderer3D::Mesh Renderer3D::createRing(ID3D11Device* device, float innerRatio) {
+    constexpr int SEGMENTS = 48;
+    constexpr float PI = 3.14159265f;
+    std::vector<Vertex> vertices;
+    std::vector<uint16_t> indices;
+    const XMFLOAT4 color = { 1.0f, 1.0f, 1.0f, 1.0f };
+    const auto point = [&](float radius, float y, float angle, const XMFLOAT3& normal) {
+        vertices.push_back({ { std::cos(angle) * radius, y, std::sin(angle) * radius }, normal, color });
+        return static_cast<int>(vertices.size()) - 1;
+    };
+    for (int i = 0; i < SEGMENTS; ++i) {
+        const float a0 = 2.0f * PI * static_cast<float>(i) / SEGMENTS, a1 = 2.0f * PI * static_cast<float>(i + 1) / SEGMENTS, mid = 0.5f * (a0 + a1);
+        const float cx = std::cos(mid), cz = std::sin(mid);
+        const auto quad = [&](int a, int b, int c, int d, const XMFLOAT3& reference) { addOutward(indices, vertices, a, b, c, reference); addOutward(indices, vertices, a, c, d, reference); };
+        const XMFLOAT3 up = { 0.0f, 1.0f, 0.0f }, down = { 0.0f, -1.0f, 0.0f };
+        { // tapa
+            const int a = point(innerRatio, 1.0f, a0, up), b = point(1.0f, 1.0f, a0, up), c = point(1.0f, 1.0f, a1, up), d = point(innerRatio, 1.0f, a1, up);
+            quad(a, b, c, d, { 0.0f, -5.0f, 0.0f });
+        }
+        { // base
+            const int a = point(innerRatio, 0.0f, a0, down), b = point(1.0f, 0.0f, a0, down), c = point(1.0f, 0.0f, a1, down), d = point(innerRatio, 0.0f, a1, down);
+            quad(a, b, c, d, { 0.0f, 5.0f, 0.0f });
+        }
+        { // pared exterior
+            const XMFLOAT3 n = { cx, 0.0f, cz };
+            const int a = point(1.0f, 0.0f, a0, n), b = point(1.0f, 1.0f, a0, n), c = point(1.0f, 1.0f, a1, n), d = point(1.0f, 0.0f, a1, n);
+            quad(a, b, c, d, { 0.0f, 0.5f, 0.0f });
+        }
+        { // pared interior: mira hacia el eje
+            const XMFLOAT3 n = { -cx, 0.0f, -cz };
+            const int a = point(innerRatio, 0.0f, a0, n), b = point(innerRatio, 1.0f, a0, n), c = point(innerRatio, 1.0f, a1, n), d = point(innerRatio, 0.0f, a1, n);
+            quad(a, b, c, d, { cx * 3.0f, 0.5f, cz * 3.0f });
+        }
+    }
+    return createMesh(device, vertices.data(), static_cast<UINT>(vertices.size()), sizeof(Vertex), indices);
+}
+
+const Renderer3D::Mesh& Renderer3D::ring(float innerRatio) {
+    const int key = static_cast<int>(innerRatio * 1000.0f + 0.5f);
+    auto found = m_rings.find(key);
+    if (found == m_rings.end()) found = m_rings.emplace(key, createRing(m_device, static_cast<float>(key) / 1000.0f)).first;
+    return found->second;
 }
 
 // La granja: una malla plana, sin grosor, con el contorno redondeado y abstracto de una isla (ver Physics::World::Flat). Los cultivos van encima.
@@ -2303,9 +2407,12 @@ void Renderer3D::addPlot(const Crops::Plot& plot, float size) {
 void Renderer3D::addStation(const Scene& scene) {
     const XMFLOAT3 p = scene.stationPos();
     const XMMATRIX at = XMMatrixTranslation(p.x, p.y, p.z);
+    if (const RenderModel* baked = m_models.get(m_device, "world/base_terminal", false)) addModel(*baked, at, { 1.0f, 1.0f, 1.0f, 0.0f }, ModelPose()); // assets/models/world/base_terminal.glb
+    else {
     add(m_cube, XMMatrixScaling(1.9f, 0.25f, 1.4f) * XMMatrixTranslation(0.0f, 0.125f, 0.0f) * at, { 0.32f, 0.32f, 0.36f, 0.0f });
     add(m_cube, XMMatrixScaling(1.3f, 1.2f, 0.8f) * XMMatrixTranslation(0.0f, 0.85f, 0.0f) * at, { 0.55f, 0.57f, 0.62f, 0.0f });
     add(m_cube, XMMatrixScaling(1.5f, 0.1f, 0.95f) * XMMatrixTranslation(0.0f, 1.5f, 0.0f) * at, { 0.22f, 0.24f, 0.30f, 0.0f });
+    }
     add(m_cube, XMMatrixScaling(1.0f, 0.62f, 0.05f) * XMMatrixRotationX(-0.45f) * XMMatrixTranslation(0.0f, 1.25f, 0.42f) * at, { 0.35f, 0.75f, 1.0f, 1.0f }); // pantalla
     const int levels = (std::max)(1, scene.data().maxBaseLevel());
     for (int i = 0; i < levels; ++i) { // una luz por nivel (la del nivel 0 siempre apagada: la base empieza sin nada)
@@ -2319,9 +2426,23 @@ void Renderer3D::addWorkTables(const Scene& scene) {
     for (const Base::Station& st : scene.home.stations) {
         if (!st.built) continue;
         const StationType* type = scene.data().station(st.typeId);
-        if (!type) continue;
+        if (!type || type->role == StationType::Role::INCUBATOR) continue;
         const XMMATRIX at = XMMatrixRotationY(st.yaw) * XMMatrixTranslation(st.position.x, st.position.y, st.position.z);
         const float half = type->size * 0.5f;
+        if (st.buildLeft > 0.0f) { // obra en marcha: andamio de madera y una barra de progreso
+            const float k = st.buildTotal > 0.0f ? 1.0f - st.buildLeft / st.buildTotal : 0.0f;
+            const XMFLOAT4 wood = { 0.45f, 0.30f, 0.16f, 0.0f };
+            for (int cx = -1; cx <= 1; cx += 2) for (int cz = -1; cz <= 1; cz += 2) add(m_cube, XMMatrixScaling(0.12f, 1.6f, 0.12f) * XMMatrixTranslation(cx * half, 0.8f, cz * half) * at, wood);
+            add(m_cube, XMMatrixScaling(type->size, 0.1f, 0.1f) * XMMatrixTranslation(0.0f, 1.6f, half) * at, wood);
+            add(m_cube, XMMatrixScaling(type->size, 0.1f, 0.1f) * XMMatrixTranslation(0.0f, 1.6f, -half) * at, wood);
+            add(m_cube, XMMatrixScaling(type->size, 0.06f, type->size) * XMMatrixTranslation(0.0f, 0.03f, 0.0f) * at, { 0.35f, 0.32f, 0.28f, 0.0f });
+            add(m_cube, XMMatrixScaling(type->size * 0.8f, 0.14f, 0.1f) * XMMatrixTranslation(0.0f, 2.0f, 0.0f) * at, { 0.1f, 0.1f, 0.12f, 0.0f });
+            add(m_cube, XMMatrixScaling((std::max)(0.02f, type->size * 0.8f * k), 0.15f, 0.12f) * XMMatrixTranslation(-type->size * 0.4f * (1.0f - k), 2.0f, 0.0f) * at, { 1.0f, 0.85f, 0.25f, 1.0f });
+            continue;
+        }
+        // Estructura fija de la mesa: assets/models/world/station_<id>.glb (a su tamaño); sin archivo se arma con cubos.
+        if (const RenderModel* baked = m_models.get(m_device, "world/station_" + std::to_string(type->id), false)) addModel(*baked, at, { 1.0f, 1.0f, 1.0f, 0.0f }, ModelPose());
+        else {
         if (type->plants()) {
             add(m_cube, XMMatrixScaling(type->size, 0.08f, type->size) * XMMatrixTranslation(0.0f, 0.04f, 0.0f) * at, type->role == StationType::Role::TREE ? XMFLOAT4{ 0.22f, 0.32f, 0.16f, 0.0f } : XMFLOAT4{ 0.24f, 0.16f, 0.09f, 0.0f });
             for (const float sx : { -1.0f, 1.0f }) { // vallado de madera
@@ -2334,6 +2455,7 @@ void Renderer3D::addWorkTables(const Scene& scene) {
             add(m_cube, XMMatrixScaling(type->size, 0.22f, 0.22f) * XMMatrixTranslation(0.0f, 1.8f, half - 0.1f) * at, { 0.50f, 0.34f, 0.18f, 0.0f });
             add(m_cube, XMMatrixScaling(2.6f, 1.1f, 1.0f) * XMMatrixRotationY(0.15f) * XMMatrixTranslation(0.0f, 0.65f, -half + 0.6f) * at, { 0.45f, 0.44f, 0.46f, 0.0f });
             add(m_cube, XMMatrixScaling(1.6f, 0.9f, 0.8f) * XMMatrixRotationY(-0.2f) * XMMatrixTranslation(-0.3f, 1.55f, -half + 0.6f) * at, { 0.52f, 0.51f, 0.53f, 0.0f });
+        }
         }
         for (int i = 0; i < type->maxLevel(); ++i) // una luz por nivel de la mesa
             add(m_cube, XMMatrixScaling(0.18f, 0.18f, 0.18f) * XMMatrixTranslation(-half + 0.35f + 0.3f * static_cast<float>(i), type->plants() ? 0.34f : 2.05f, -half + 0.15f) * at, i < st.level ? XMFLOAT4{ 1.0f, 0.85f, 0.25f, 1.0f } : XMFLOAT4{ 0.25f, 0.22f, 0.12f, 0.0f });
@@ -2350,7 +2472,7 @@ void Renderer3D::addBuildGhost(const Scene& scene) {
     if (!build.active || !build.hasGhost) return;
     const float y = Physics::World::START_HEIGHT;
     const XMFLOAT4 color = build.valid ? XMFLOAT4{ 0.25f, 1.0f, 0.35f, 1.0f } : XMFLOAT4{ 1.0f, 0.3f, 0.25f, 1.0f };
-    if (build.tool >= static_cast<int>(scene.data().stations.size())) { // retirar
+    if (build.tool >= static_cast<int>(scene.data().stations.size()) && !(build.tool == static_cast<int>(scene.data().stations.size()) + 1 && build.carry >= 0)) { // retirar / elegir la que se mueve
         if (build.target < 0) return;
         const Base::Station& st = scene.home.stations[static_cast<size_t>(build.target)];
         const StationType* type = scene.data().station(st.typeId);
@@ -2582,7 +2704,7 @@ void Renderer3D::drawGlow(ID3D11DeviceContext* context, CXMMATRIX viewProj) cons
 }
 
 // Pasada de profundidad desde la luz. El suelo no proyecta sombra (solo la recibe).
-void Renderer3D::renderShadowMap(ID3D11DeviceContext* context, CXMMATRIX lightViewProj) const {
+void Renderer3D::renderShadowMap(ID3D11DeviceContext* context, CXMMATRIX lightViewProj, UINT x, UINT size, bool clear) const {
     ID3D11DepthStencilView* target = m_shadowDsv.Get();
     ComPtr<ID3D11RenderTargetView> rtv;
     ComPtr<ID3D11DepthStencilView> dsv;
@@ -2594,9 +2716,9 @@ void Renderer3D::renderShadowMap(ID3D11DeviceContext* context, CXMMATRIX lightVi
     ID3D11ShaderResourceView* none = nullptr;
     context->PSSetShaderResources(0, 1, &none); // el mapa no puede estar a la vez como entrada y como destino
 
-    const D3D11_VIEWPORT shadowViewport = { 0.0f, 0.0f, static_cast<float>(kShadowMapSize), static_cast<float>(kShadowMapSize), 0.0f, 1.0f };
+    const D3D11_VIEWPORT shadowViewport = { static_cast<float>(x), 0.0f, static_cast<float>(size), static_cast<float>(size), 0.0f, 1.0f };
     context->OMSetRenderTargets(0, nullptr, target);
-    context->ClearDepthStencilView(target, D3D11_CLEAR_DEPTH, 1.0f, 0);
+    if (clear) context->ClearDepthStencilView(target, D3D11_CLEAR_DEPTH, 1.0f, 0);
     context->RSSetViewports(1, &shadowViewport);
     context->RSSetState(m_shadowRaster.Get());
 
@@ -2667,7 +2789,11 @@ void Renderer3D::updateFrame(ID3D11DeviceContext* context, const DayCycle::Light
     fc.skyZenith = { light.skyZenith.x, light.skyZenith.y, light.skyZenith.z, 0.0f };
     fc.skyHorizon = { light.skyHorizon.x, light.skyHorizon.y, light.skyHorizon.z, 0.0f };
     fc.skyParams = { light.starVisibility, light.warm, light.angle, light.time };
-    fc.shadowParams = { 1.0f / static_cast<float>(kShadowMapSize), kShadowNormalOffset, kShadowDepthBias, 0.0f };
+    fc.shadowParams = { 1.0f / static_cast<float>(kShadowMapSize), kShadowNormalOffset, kShadowDepthBias, static_cast<float>(kShadowMapSize) / static_cast<float>(kLampMapSize) };
+    {
+        const float atlasW = static_cast<float>(kShadowMapSize + kLampMapSize), atlasH = static_cast<float>(kShadowMapSize);
+        fc.shadowAtlas = { static_cast<float>(kShadowMapSize) / atlasW, static_cast<float>(kLampMapSize) / atlasW, static_cast<float>(kLampMapSize) / atlasH, static_cast<float>(kShadowMapSize) / atlasW };
+    }
     fc.cameraPos = { env.eye.x, env.eye.y, env.eye.z, env.tide };
     const float day = (std::min)(1.0f, 0.25f + light.ambientSky.y * 1.2f); // el agua turbia y la niebla se oscurecen de noche
     const XMFLOAT3 fog = env.underwater ? XMFLOAT3{ 0.04f * day, 0.22f * day, 0.36f * day } : XMFLOAT3{ light.skyHorizon.x, light.skyHorizon.y, light.skyHorizon.z };
@@ -2679,6 +2805,9 @@ void Renderer3D::updateFrame(ID3D11DeviceContext* context, const DayCycle::Light
         fc.lampColor[i] = used ? XMFLOAT4{ m_lamps[i].color.x, m_lamps[i].color.y, m_lamps[i].color.z, m_lamps[i].aura ? 1.0f : 0.0f } : XMFLOAT4{ 0.0f, 0.0f, 0.0f, 0.0f };
     }
     fc.keyPos = keyPos;
+    XMStoreFloat4x4(&fc.lampViewProj, XMMatrixTranspose(XMLoadFloat4x4(&m_lampMatrix)));
+    fc.lampLight = m_lampLightValue;
+    fc.lampSource = m_lampSourceValue;
     context->UpdateSubresource(m_frameBuffer.Get(), 0, nullptr, &fc, 0, 0);
 }
 
@@ -2746,10 +2875,10 @@ void Renderer3D::render(ID3D11DeviceContext* context, const Scene& scene, int wi
     const auto perfCollected = PerfClock::now();
     m_drawCount = m_triCount = m_cullCount = 0;
 
-    // Una sola regla de luz para todo el mundo: hay un único mapa de sombras y lo dibuja la luz dominante, con todo lo que hay en el mundo (relieve incluido) como
-    // obstáculo. Arriba domina el sol (o la luna), que es direccional; el suelo lo tapa, así que bajo tierra no llega y nada de la superficie atraviesa el suelo.
-    // Bajo tierra domina una lámpara o cristal, que es una luz puntual de verdad: su sombra sale de su posición, no de donde esté el jugador. Al pasar de una luz a
-    // otra la primera se apaga y la segunda se enciende (unos instantes), sin mezclar mapas.
+    // Una sola regla de luz para todo el mundo: cada luz tiene su propio mapa de sombras y todo lo que hay en el mundo (relieve incluido) es obstáculo para todas.
+    // El sol (o la luna) es direccional y está siempre: el suelo le tapa el paso, así que bajo tierra no llega y nada de la superficie atraviesa el suelo.
+    // Bajo tierra, además, la lámpara o el cristal más cercano es una luz puntual de verdad: su sombra sale de su posición, no de donde esté el jugador.
+    // Al cambiar de lámpara, la anterior se apaga y la nueva se enciende (unos instantes).
     const Lamp* want = nullptr;
     if (m_inCave) {
         const Lamp* nearest = nullptr;
@@ -2769,36 +2898,27 @@ void Renderer3D::render(ID3D11DeviceContext* context, const Scene& scene, int wi
         if (!same) {
             m_lampLevel -= kLevelStep;
             if (m_lampLevel <= 0.0f) { m_lampLevel = 0.0f; m_keyPos = want->position; }
-        } else if (m_sunLevel > 0.0f) m_sunLevel -= kLevelStep;
-        else m_lampLevel += kLevelStep;
+        } else m_lampLevel += kLevelStep;
         if (m_keyPos.x == want->position.x && m_keyPos.y == want->position.y && m_keyPos.z == want->position.z) { m_keyReach = want->reach; m_keyColor = want->color; }
-    } else if (m_lampLevel > 0.0f) m_lampLevel -= kLevelStep;
-    else m_sunLevel += kLevelStep;
-    m_sunLevel = (std::clamp)(m_sunLevel, 0.0f, 1.0f);
+    } else m_lampLevel -= kLevelStep;
     m_lampLevel = (std::clamp)(m_lampLevel, 0.0f, 1.0f);
     m_caveBlend += ((want ? 1.0f : 0.0f) - m_caveBlend) * 0.10f;
-    const bool lampMode = m_keyValid && (m_lampLevel > 0.0f || (want && m_sunLevel <= 0.0f));
-    XMFLOAT4 keyPos = { 0.0f, 0.0f, 0.0f, 0.0f };
+    const bool lampMode = m_keyValid && m_lampLevel > 0.0f;
+    const XMFLOAT4 keyPos = { 0.0f, 0.0f, 0.0f, 0.0f };
     m_shadowSkip = { 0.0f, 0.0f, 0.0f, -1.0f };
-    XMMATRIX lightMatrix;
     {
         const float k = m_caveBlend;
         light.ambientSky = { light.ambientSky.x + (0.34f - light.ambientSky.x) * k, light.ambientSky.y + (0.33f - light.ambientSky.y) * k, light.ambientSky.z + (0.31f - light.ambientSky.z) * k };
         light.ambientGround = { light.ambientGround.x + (0.20f - light.ambientGround.x) * k, light.ambientGround.y + (0.19f - light.ambientGround.y) * k, light.ambientGround.z + (0.18f - light.ambientGround.z) * k };
     }
+    const XMMATRIX lightMatrix = lightViewProj(light.lightDir, env.focus);
+    const float lampReach = (std::max)(m_keyReach, 4.0f);
+    m_lampLightValue = { 0.0f, 0.0f, 0.0f, 0.0f };
     if (lampMode) {
-        keyPos = { m_keyPos.x, m_keyPos.y, m_keyPos.z, (std::max)(m_keyReach, 4.0f) };
-        m_shadowSkip = { m_keyPos.x, m_keyPos.y, m_keyPos.z, 1.0f };
-        const float lamp = m_lampLevel;
         const float cr = 0.5f + 0.5f * (std::min)(1.0f, m_keyColor.x), cg = 0.5f + 0.5f * (std::min)(1.0f, m_keyColor.y), cb = 0.5f + 0.5f * (std::min)(1.0f, m_keyColor.z);
-        light.lightColor = { 0.95f * cr * lamp, 0.90f * cg * lamp, 0.80f * cb * lamp };
-        float dx = m_keyPos.x - env.focus.x, dy = m_keyPos.y - env.focus.y, dz = m_keyPos.z - env.focus.z; // solo para el reflejo del agua
-        const float length = (std::max)(0.01f, std::sqrt(dx * dx + dy * dy + dz * dz));
-        light.lightDir = { dx / length, (std::max)(dy / length, 0.3f), dz / length };
-        lightMatrix = lampViewProj(m_keyPos, keyPos.w);
-    } else {
-        light.lightColor = { light.lightColor.x * m_sunLevel, light.lightColor.y * m_sunLevel, light.lightColor.z * m_sunLevel };
-        lightMatrix = lightViewProj(light.lightDir, env.focus);
+        m_lampLightValue = { 0.95f * cr * m_lampLevel, 0.90f * cg * m_lampLevel, 0.80f * cb * m_lampLevel, lampReach };
+        m_lampSourceValue = { m_keyPos.x, m_keyPos.y, m_keyPos.z, 1.0f };
+        XMStoreFloat4x4(&m_lampMatrix, lampViewProj(m_keyPos, lampReach));
     }
     if (m_glow > 0.01f) { // la luz del pokémon con Bioluminiscencia (el acompañante) entra en las lámparas del shader
         const XMFLOAT3 glowAt = scene.companionLightPoint();
@@ -2813,8 +2933,14 @@ void Renderer3D::render(ID3D11DeviceContext* context, const Scene& scene, int wi
     context->PSSetConstantBuffers(0, 2, buffers);
 
     CrashUtil::stage("dibujo: sombras");
-    // 1. Mapa de sombras: la luz activa (sol o luna) ve todos los objetos cercanos.
-    renderShadowMap(context, lightMatrix);
+    // 1. Mapa de sombras del sol o la luna, y el de la lámpara de la cueva cuando hay una: las dos luces ven todo lo cercano, relieve incluido.
+    m_shadowSkip = { 0.0f, 0.0f, 0.0f, -1.0f };
+    renderShadowMap(context, lightMatrix, 0, kShadowMapSize, true);
+    if (lampMode) {
+        m_shadowSkip = { m_keyPos.x, m_keyPos.y, m_keyPos.z, 1.0f }; // el cristal o la lámpara que da la luz no se tapa a sí mismo
+        renderShadowMap(context, XMLoadFloat4x4(&m_lampMatrix), kShadowMapSize, kLampMapSize, false);
+        m_shadowSkip = { 0.0f, 0.0f, 0.0f, -1.0f };
+    }
     const auto perfShadow = PerfClock::now();
     const long long shadowDraws = m_drawCount, shadowTris = m_triCount;
     m_drawCount = m_triCount = 0;
@@ -2919,6 +3045,7 @@ void Renderer3D::cleanup() {
     m_star = {};
     m_cube = {};
     m_island = {};
+    m_rings.clear();
     m_cone = {};
     m_cylinder = {};
     m_ocean = {};

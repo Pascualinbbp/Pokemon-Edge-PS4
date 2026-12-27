@@ -38,6 +38,7 @@ struct SaveData {
     std::vector<std::string> team;    // especies del equipo (el primero es el líder)
     std::vector<std::string> pc;      // pokémon guardados en el PC
     std::vector<std::string> farmPlots; // estado de las parcelas del hogar (designación, planta, crecimiento)
+    std::vector<std::string> builders; // pokémon constructores (2 huecos propios)
     std::vector<std::string> farm;    // pokémon que trabajan en la granja (hasta 6)
     bool starterChosen = true;        // ya se eligió el pokémon inicial (en partidas antiguas, true si tienen algún pokémon)
     long long farmClock = 0;          // segundos (reloj del sistema) desde los que los trabajadores acumulan trabajo; 0 = sin dato

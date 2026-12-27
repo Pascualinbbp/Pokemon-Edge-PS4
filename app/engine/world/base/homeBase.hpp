@@ -18,6 +18,9 @@ namespace Base {
         int level = 1;    // nivel de esta estación (independiente del de la base)
         int output = 0;   // estaciones de extracción: id del nodo que se saca ahora
         int firstSlot = 0, slotCount = 0; // sus huecos en Scene::plots
+        float buildLeft = 0.0f, buildTotal = 0.0f; // segundos de obra que faltan (construcción o mejora): mientras dura, no funciona
+        int upgradeTo = 0;                          // nivel al que sube cuando acaba la obra (0 = es una construcción nueva)
+        bool working() const { return built && buildLeft <= 0.0f; }
     };
 
     class HomeBase {
@@ -30,6 +33,10 @@ namespace Base {
             stations.clear();
             for (const StationType& type : data.stations) {
                 const int count = BaseRules::maxLimit(data, type.id);
+                if (type.role == StationType::Role::INCUBATOR) { // sin huecos de cultivo: solo la pieza
+                    for (int n = 0; n < count; ++n) { Station station; station.typeId = type.id; station.firstSlot = static_cast<int>(plots.size()); station.slotCount = 0; stations.push_back(station); }
+                    continue;
+                }
                 int nodeId = type.role == StationType::Role::MINE && !type.outputs.empty() ? type.outputs.front().nodeId : -1;
                 if (nodeId < 0) for (const Plantable& p : data.plantables) if (p.stationTypeId == type.id) { nodeId = p.nodeId; break; }
                 const int typeIndex = Crops::typeIndexOf(data, nodeId);
@@ -80,6 +87,16 @@ namespace Base {
             apply(data, nodes, plots, index);
         }
 
+        // Cambia de sitio y de giro una estación ya construida (nivel, salida y lo plantado se conservan).
+        void move(const GameData& data, const Physics::World& world, std::vector<ResourceNode>& nodes, std::vector<Crops::Plot>& plots, int index, float x, float z, float yaw) {
+            Station& st = stations[static_cast<size_t>(index)];
+            const StationType* type = data.station(st.typeId);
+            if (!type || !st.built) return;
+            st.yaw = yaw;
+            st.position = { x, ResourceSpawn::seat(world, x, z, type->size * 0.5f), z };
+            apply(data, nodes, plots, index);
+        }
+
         void remove(const GameData& data, std::vector<ResourceNode>& nodes, std::vector<Crops::Plot>& plots, int index) {
             stations[static_cast<size_t>(index)].built = false;
             apply(data, nodes, plots, index);
@@ -93,12 +110,34 @@ namespace Base {
             apply(data, nodes, plots, index);
             return true;
         }
+        // Empieza la obra de subir de nivel: la estación deja de funcionar hasta que los constructores la acaben.
+        bool beginUpgrade(const GameData& data, std::vector<ResourceNode>& nodes, std::vector<Crops::Plot>& plots, int index, float seconds) {
+            Station& st = stations[static_cast<size_t>(index)];
+            const StationType* type = data.station(st.typeId);
+            if (!type || !st.built || st.buildLeft > 0.0f || !BaseRules::canUpgradeStation(*type, st.level)) return false;
+            st.upgradeTo = st.level + 1;
+            st.buildLeft = st.buildTotal = seconds;
+            apply(data, nodes, plots, index);
+            return true;
+        }
+        // Avanza la obra; al terminar aplica el nivel nuevo. Devuelve true cuando acaba.
+        bool progress(const GameData& data, std::vector<ResourceNode>& nodes, std::vector<Crops::Plot>& plots, int index, float work) {
+            Station& st = stations[static_cast<size_t>(index)];
+            if (!st.built || st.buildLeft <= 0.0f) return false;
+            st.buildLeft -= work;
+            if (st.buildLeft > 0.0f) return false;
+            st.buildLeft = 0.0f;
+            if (st.upgradeTo > st.level) st.level = st.upgradeTo;
+            st.upgradeTo = 0;
+            apply(data, nodes, plots, index);
+            return true;
+        }
 
         // Cambia lo que saca una estación de extracción (solo entre lo que su nivel permite).
         bool setOutput(const GameData& data, std::vector<ResourceNode>& nodes, std::vector<Crops::Plot>& plots, int index, int nodeId) {
             Station& st = stations[static_cast<size_t>(index)];
             const StationType* type = data.station(st.typeId);
-            if (!type || !st.built || type->plants() || !BaseRules::outputAllowed(*type, st.level, nodeId) || st.output == nodeId) return false;
+            if (!type || !st.built || type->role != StationType::Role::MINE || !BaseRules::outputAllowed(*type, st.level, nodeId) || st.output == nodeId) return false;
             st.output = nodeId;
             apply(data, nodes, plots, index);
             return true;
@@ -109,7 +148,7 @@ namespace Base {
             const Station& st = stations[static_cast<size_t>(index)];
             const StationType* type = data.station(st.typeId);
             if (!type) return;
-            const int open = st.built ? (std::min)(st.slotCount, BaseRules::slots(*type, st.level)) : 0;
+            const int open = st.working() ? (std::min)(st.slotCount, BaseRules::slots(*type, st.level)) : 0;
             const float sy = std::sin(st.yaw), cy = std::cos(st.yaw);
             for (int k = 0; k < st.slotCount; ++k) {
                 Crops::Plot& plot = plots[static_cast<size_t>(st.firstSlot + k)];

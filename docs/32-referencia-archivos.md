@@ -120,8 +120,6 @@ Ver [Interfaz (GUI)](13-interfaz.md).
 | `graphics` | `d3dUtil.hpp` | Comprobación de HRESULT, buffers y compilación de shaders |
 | | `imageUtil.hpp` / `.cpp` | Decodificación de imágenes |
 | | `gamepadState.hpp` | Estado normalizado de un mando y zona muerta |
-| `network` | `httpUtil.hpp` | Peticiones GET (sceHttp en PS4, curl en PC de pruebas) |
-| | `updateUtil.hpp` | Versiones y descarga del .pkg |
 
 ## Carpetas no versionadas
 

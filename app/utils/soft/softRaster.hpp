@@ -207,8 +207,10 @@ namespace Soft {
             Tri t;
             const float minx = (std::min)({ sx[0], sx[1], sx[2] }), maxx = (std::max)({ sx[0], sx[1], sx[2] });
             const float miny = (std::min)({ sy[0], sy[1], sy[2] }), maxy = (std::max)({ sy[0], sy[1], sy[2] });
-            t.x0 = (std::max)(0, static_cast<int>(std::floor(minx))); t.x1 = (std::min)(m_target.width, static_cast<int>(std::ceil(maxx)) + 1);
-            t.y0 = (std::max)(0, static_cast<int>(std::floor(miny))); t.y1 = (std::min)(m_target.height, static_cast<int>(std::ceil(maxy)) + 1);
+            const int clipX0 = (std::max)(0, static_cast<int>(std::floor(m_viewport.x))), clipX1 = (std::min)(m_target.width, static_cast<int>(std::ceil(m_viewport.x + m_viewport.w)));
+            const int clipY0 = (std::max)(0, static_cast<int>(std::floor(m_viewport.y))), clipY1 = (std::min)(m_target.height, static_cast<int>(std::ceil(m_viewport.y + m_viewport.h)));
+            t.x0 = (std::max)(clipX0, static_cast<int>(std::floor(minx))); t.x1 = (std::min)(clipX1, static_cast<int>(std::ceil(maxx)) + 1);
+            t.y0 = (std::max)(clipY0, static_cast<int>(std::floor(miny))); t.y1 = (std::min)(clipY1, static_cast<int>(std::ceil(maxy)) + 1);
             if (t.x0 >= t.x1 || t.y0 >= t.y1) return;
 
             const float sign = area > 0.0f ? 1.0f : -1.0f;

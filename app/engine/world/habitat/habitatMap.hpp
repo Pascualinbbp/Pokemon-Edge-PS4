@@ -1254,7 +1254,7 @@ class HabitatMap {
                     const float life = 1.0f - static_cast<float>(step) / length;    // 1 en el cráter, 0 en la punta
                     level = (std::min)(level, terrain - 0.25f);                      // el nivel solo baja: la lava corre cuesta abajo
                     const float half = (0.9f + 3.8f * life) * (0.4f + 0.6f * std::sqrt(life)); // ancho al principio y cada vez más estrecho
-                    if (half < 0.6f) break;
+                    if (half < 0.6f || waterNear(x, z, half + 26.0f)) break; // la lava no llega al agua: se queda la roca fría antes
                     carveLavaSection(x, z, dx, dz, half, level, life);
                     lastX = x; lastZ = z;
                     x += dx * Physics::Heightfield::CELL; z += dz * Physics::Heightfield::CELL;
@@ -1262,6 +1262,16 @@ class HabitatMap {
                 stampRock(lastX, lastZ, between(14.0f, 24.0f)); // al final queda un montón de roca fría
             }
         }
+    }
+
+    // ¿Hay agua (de cualquier tipo menos lava) a menos de 'radius' metros?
+    bool waterNear(float x, float z, float radius) const {
+        const int c0 = nearestCol(x - radius), c1 = nearestCol(x + radius), r0 = nearestCol(z - radius), r1 = nearestCol(z + radius);
+        for (int row = r0; row <= r1; ++row) for (int col = c0; col <= c1; ++col) {
+            const uint8_t k = m_kind[static_cast<size_t>(row) * m_ground.count() + col];
+            if (k != DRY && k != LAVA && std::hypot(m_ground.nodeCoord(col) - x, m_ground.nodeCoord(row) - z) <= radius) return true;
+        }
+        return false;
     }
 
     // Roca volcánica (basalto frío) en un círculo de suelo.
@@ -1284,6 +1294,7 @@ class HabitatMap {
                 if (d > half + 20.0f) continue;
                 float& g = m_ground.at(col, row);
                 const size_t index = static_cast<size_t>(row) * m_ground.count() + col;
+                if (m_kind[index] != DRY && m_kind[index] != LAVA) continue; // el agua (mar, ríos, lagos) no se toca nunca: ahí no hay lava ni se deforma el fondo
                 const float bed = level - (0.25f + 0.65f * strength);
                 if (m_kind[index] != LAVA || d < half) { // cauce con orillas: en el lado cuesta abajo se levanta un reborde que contiene la lava (nunca flota)
                     const float rim = level + 0.3f + (d > half ? (d - half) * 0.4f : 0.0f);

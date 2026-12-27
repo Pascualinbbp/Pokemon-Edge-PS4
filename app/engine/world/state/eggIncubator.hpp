@@ -11,10 +11,11 @@
 // los huevos y recoge los que terminan, el renderizador la dibuja y la interfaz muestra su estado.
 class EggIncubator {
     public:
-    static constexpr DirectX::XMFLOAT3 POSITION = { -10.0f, Physics::World::START_HEIGHT, 0.0f };
-    static constexpr float YAW = 1.2f;       // mira hacia el centro del inicio
+    DirectX::XMFLOAT3 position = { 0.0f, Physics::World::START_HEIGHT, 0.0f }; // dónde está construida (la fija la escena desde la estación de la base)
+    float yaw = 0.0f;
+    bool built = false;                      // sin construir no existe: ni se ve, ni se usa, ni corre el tiempo
     static constexpr float REACH = 3.2f;     // a esta distancia (en horizontal) se puede usar
-    static constexpr float HALF = 1.0f;      // medio lado de la base (sólida)
+    static constexpr float HALF = 0.85f;      // medio lado de la base (sólida)
     static constexpr float HEIGHT = 1.5f;
     static constexpr int SLOTS = 3;
     static constexpr float DEFAULT_SECONDS_PER_RARITY = 8.0f; // tiempos de prueba: muy cortos
@@ -60,6 +61,7 @@ class EggIncubator {
     // Avanza el tiempo; devuelve la rareza de cada huevo que acaba de eclosionar.
     std::vector<int> update(float dt) {
         std::vector<int> hatched;
+        if (!built) return hatched;
         for (Slot& s : slots) {
             if (!s.busy()) continue;
             s.elapsed += dt;
@@ -68,7 +70,7 @@ class EggIncubator {
         return hatched;
     }
 
-    Physics::World::Box solid() const { return { { POSITION.x, POSITION.y + HEIGHT * 0.5f, POSITION.z }, { HALF, HEIGHT * 0.5f, HALF } }; }
+    Physics::World::Box solid() const { return { { position.x, position.y + HEIGHT * 0.5f, position.z }, { HALF, HEIGHT * 0.5f, HALF } }; }
 
     private:
     float m_secondsPerRarity = DEFAULT_SECONDS_PER_RARITY;

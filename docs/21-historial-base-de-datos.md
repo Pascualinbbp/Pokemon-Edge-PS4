@@ -89,6 +89,12 @@ Este script reúne lo que faltaba de v80 y v81 en bases que no los tenían.
 - Eliminadas `ability.priority` (valía 0 en todas las filas) y `dex_milestone.species_id` (vacía).
 - Carga de especies sin búsquedas lineales: cada fila de hábitats, movimientos, habilidades y evoluciones se asigna a su especie directamente.
 
+### Cambios v89
+- Las formas regionales ya no llevan "de Región" en el nombre y desaparece la restricción de nombre único de `pokemon`.
+- `floats` a 0 en Klink, Klang, Klinklang, Solosis, Duosion, Reuniclus, Golett y Sinistea.
+- Eliminados los hábitats con fuego en frío, hielo en calor y agua en terreno seco.
+- Megapiedra y teracristales con precio de compra.
+
 ---
 
 Anterior: [Base de datos](20-base-de-datos.md)  |  [Índice](../README.md)  |  Siguiente: [Compilación y releases](30-compilacion.md)

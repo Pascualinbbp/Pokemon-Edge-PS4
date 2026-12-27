@@ -185,3 +185,10 @@ Anterior: [Controles](02-controles.md)  |  [Índice](../README.md)  |  Siguiente
 Hay un huevo por cada rareza capturable (común, poco común, raro, muy raro, épico y excepcional; el legendario no tiene). Se encuentran en los cofres: los más raros, en los mejores.
 
 Los huevos eclosionan en la incubadora, una máquina situada junto al punto de inicio (de prueba). Tiene tres huecos: se acerca el jugador, elige un huevo de la mochila y lo mete. Cada huevo tarda un tiempo según su rareza: por defecto 8 segundos por punto de rareza (ajuste `egg.incubator_seconds_per_rarity`), valor bajo para poder probarla. Al terminar sale un pokémon de nivel 1 de esa rareza que sea la primera etapa de su línea; va al equipo o, si está lleno, al PC. Los huevos que siguen incubando se guardan con la partida.
+
+## Base: obras, mover y tiendas (v90)
+- **Constructores**: el PC tiene 2 huecos propios de constructores (junto a los de trabajadores). Solo entran pokémon con la habilidad Construir (línea de Machop, de Timburr, Makuhita/Hariyama, Pancham/Pangoro, Gigalith). Construir o mejorar una mesa exige al menos uno; la obra tarda `20 s × nivel` entre la suma de velocidades de los constructores y la mesa no funciona hasta acabar (se ve un andamio con barra).
+- **Mover / girar**: en el menú de construir, la última tarjeta coge una mesa con un clic y la deja en otro sitio con otro clic (R gira). Conserva nivel, salida y cultivos.
+- **Incubadora**: es una estación (`station_type` rol `INCUBATOR`) que se construye en la base; funciona igual que antes. Sin construir, no existe.
+- **Semillas**: ya no salen al cosechar. Se compran en la Tienda de la base, junto al portal de la granja (por ahora solo vende la categoría Semillas; ahí irán más cosas); los recolectores resiembran con las semillas del inventario.
+- Sombras: un único mapa (atlas) con sol/luna y, bajo tierra, la lámpara más cercana como luz puntual.

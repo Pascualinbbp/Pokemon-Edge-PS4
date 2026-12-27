@@ -134,8 +134,15 @@ namespace PokemonComponent {
             return filled;
         }
 
+        // Solo entran en los huecos de constructor los pokémon con la habilidad de construir.
+        inline bool sendBuilder(const GameData& data, PokemonStorage& storage, int pcIndex, int slot) {
+            const PokemonSpecies* species = pcIndex >= 0 && pcIndex < static_cast<int>(storage.pc().size()) ? data.speciesById(storage.pc()[static_cast<size_t>(pcIndex)].speciesId) : nullptr;
+            if (!species || species->skillId != FarmWork::SKILL_BUILD) return false;
+            return storage.sendToBuilders(pcIndex, slot);
+        }
+
         // Al soltar el ratón: el pokémon arrastrado va a la casilla bajo el cursor o, si no hay, a la zona (equipo o PC).
-        inline void finishDrag(PokemonStorage& storage) {
+        inline void finishDrag(const GameData& data, PokemonStorage& storage) {
             if (!held.active || held.pad || !ImGui::IsMouseReleased(ImGuiMouseButton_Left)) return;
             const ImVec2 mouse = ImGui::GetIO().MousePos;
             const auto inside = [&](const ImVec2& a, const ImVec2& b) { return mouse.x >= a.x && mouse.x <= b.x && mouse.y >= a.y && mouse.y <= b.y; };
@@ -143,7 +150,8 @@ namespace PokemonComponent {
                 for (const SlotRect& slot : farmSlots) {
                     if (!inside(slot.a, slot.b)) continue;
                     held.active = false;
-                    storage.sendToFarm(held.from.index, slot.place.index < static_cast<int>(storage.farm().size()) ? slot.place.index : -1);
+                    if (slot.place.index >= 1000) sendBuilder(data, storage, held.from.index, slot.place.index - 1000 < static_cast<int>(storage.builders().size()) ? slot.place.index - 1000 : -1);
+                    else storage.sendToFarm(held.from.index, slot.place.index < static_cast<int>(storage.farm().size()) ? slot.place.index : -1);
                     clearMarks();
                     return;
                 }
@@ -302,32 +310,38 @@ namespace PokemonComponent {
 
         inline void drawFarm(const GameData& data, PokemonStorage& storage, const ImVec2& pos, float width) {
             ImDrawList* dl = ImGui::GetWindowDrawList();
-            char header[64];
-            std::snprintf(header, sizeof(header), "HOGAR: TRABAJADORES  %d / %d  (arrastra un pokémon del PC; cada nivel de la base abre un hueco)", static_cast<int>(storage.farm().size()), storage.farmSlots());
+            char header[160];
+            std::snprintf(header, sizeof(header), "HOGAR: TRABAJADORES  %d / %d  (arrastra un pokémon del PC; cada nivel de la base abre un hueco)      CONSTRUCTORES  %d / %d", static_cast<int>(storage.farm().size()), storage.farmSlots(), static_cast<int>(storage.builders().size()), PokemonStorage::BUILDER_SLOTS);
             GuiCards::text(dl, pos, IM_COL32(255, 255, 255, 255), header, 1.1f);
             farmSlots.clear();
-            const float radius = 34.0f, cell = (std::min)(130.0f, (width - 8.0f) / PokemonStorage::FARM_SLOTS);
-            for (int i = 0; i < PokemonStorage::FARM_SLOTS; ++i) {
-                const ImVec2 a(pos.x + i * cell, pos.y + 30.0f), b(a.x + cell - 8.0f, a.y + FARM_HEIGHT - 36.0f);
+            constexpr int TOTAL = PokemonStorage::FARM_SLOTS + PokemonStorage::BUILDER_SLOTS;
+            const float radius = 34.0f, cell = (std::min)(130.0f, (width - 8.0f) / TOTAL);
+            for (int i = 0; i < TOTAL; ++i) {
+                const bool builder = i >= PokemonStorage::FARM_SLOTS;
+                const int bi = i - PokemonStorage::FARM_SLOTS;                 // índice dentro de los constructores
+                const int index = builder ? 1000 + bi : i;                     // 1000+ = hueco de constructor
+                const ImVec2 a(pos.x + i * cell + (builder ? 14.0f : 0.0f), pos.y + 30.0f), b(a.x + cell - 8.0f, a.y + FARM_HEIGHT - 36.0f);
                 const ImVec2 c((a.x + b.x) * 0.5f, a.y + radius + 6.0f);
-                const bool filled = i < static_cast<int>(storage.farm().size());
+                const std::vector<OwnedPokemon>& list = builder ? storage.builders() : storage.farm();
+                const int slotIndex = builder ? bi : i;
+                const bool filled = slotIndex < static_cast<int>(list.size());
                 ImGui::SetCursorScreenPos(a);
                 ImGui::PushID(200000 + i);
                 const bool clicked = ImGui::InvisibleButton("##farm", ImVec2(b.x - a.x, b.y - a.y));
                 ImGui::PopID();
-                const bool open = i < storage.farmSlots();
-                if (open) farmSlots.push_back({ { false, i }, a, b });
+                const bool open = builder || i < storage.farmSlots();
+                if (open) farmSlots.push_back({ { false, index }, a, b });
                 const bool target = open && held.active && !held.from.inTeam && ImGui::IsItemHovered();
-                dl->AddRectFilled(a, b, IM_COL32(40, 44, 58, 255), 10.0f);
-                dl->AddRect(a, b, target ? GuiCards::SELECT : IM_COL32(255, 255, 255, filled ? 70 : 40), 10.0f, 0, target ? 3.0f : 1.5f);
-                const OwnedPokemon* owned = filled ? &storage.farm()[static_cast<size_t>(i)] : nullptr;
+                dl->AddRectFilled(a, b, builder ? IM_COL32(58, 48, 34, 255) : IM_COL32(40, 44, 58, 255), 10.0f);
+                dl->AddRect(a, b, target ? GuiCards::SELECT : (builder ? IM_COL32(230, 180, 90, filled ? 160 : 90) : IM_COL32(255, 255, 255, filled ? 70 : 40)), 10.0f, 0, target ? 3.0f : 1.5f);
+                const OwnedPokemon* owned = filled ? &list[static_cast<size_t>(slotIndex)] : nullptr;
                 const PokemonSpecies* species = owned ? data.speciesById(owned->speciesId) : nullptr;
                 if (!open) { GuiCards::centeredText(dl, ImVec2(c.x, c.y), GuiStyle::MUTED, "bloqueado", 0.9f); GuiCards::centeredText(dl, ImVec2(c.x, c.y + 22.0f), GuiStyle::MUTED, "sube la base", 0.8f); }
-                else if (!species) { GuiCards::centeredText(dl, ImVec2(c.x, c.y), GuiStyle::MUTED, "+", 1.8f); }
+                else if (!species) { GuiCards::centeredText(dl, ImVec2(c.x, c.y), GuiStyle::MUTED, builder ? "obra" : "+", 1.8f); }
                 else {
                     TeamCircle::draw(dl, c, radius, data, *species, owned->level, owned->shiny, owned->ballId, false, 0, 1.0f, false);
                     const Skill* skill = data.skill(species->skillId);
-                    const bool works = FarmWork::roleOf(*species) != FarmWork::Role::NONE;
+                    const bool works = FarmWork::roleOf(*species) != FarmWork::Role::NONE || species->skillId == FarmWork::SKILL_BUILD;
                     char job[48];
                     std::snprintf(job, sizeof(job), works && skill ? "%s Nv %d" : "Sin oficio", skill ? skill->name.c_str() : "", species->skillLevel);
                     GuiCards::centeredText(dl, ImVec2(c.x, b.y - 12.0f), works ? IM_COL32(180, 230, 150, 255) : GuiStyle::MUTED, job, 0.85f);
@@ -335,9 +349,9 @@ namespace PokemonComponent {
                 if (!clicked) continue;
                 if (held.active && held.pad && !held.from.inTeam) { // mando: se coge un pokémon del PC y se elige el hueco
                     held.active = false;
-                    storage.sendToFarm(held.from.index, filled ? i : -1);
+                    if (builder) sendBuilder(data, storage, held.from.index, filled ? bi : -1); else storage.sendToFarm(held.from.index, filled ? i : -1);
                     clearMarks();
-                } else if (filled && !held.active && manage) storage.recallFromFarm(i);
+                } else if (filled && !held.active && manage) { if (builder) storage.recallFromBuilders(bi); else storage.recallFromFarm(i); }
             }
         }
 
@@ -837,7 +851,7 @@ namespace PokemonComponent {
             GuiPrompts::draw(dl, ImVec2(hint.x + w + 24.0f, hint.y), GuiPrompts::Action::JUMP, "Soltar en el destino", device);
         }
         detail::drawHeld(data, storage);
-        detail::finishDrag(storage);
+        detail::finishDrag(data, storage);
 
         if (detail::editingStats) {
             if (!StatEditor::render(data, storage, detail::selection.inTeam, detail::selection.index)) detail::editingStats = false;
