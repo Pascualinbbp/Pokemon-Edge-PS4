@@ -92,6 +92,7 @@ struct Scene {
     static constexpr size_t MAX_BALLS = 12;
     static constexpr float MAX_SUBSTEP = 1.0f / 120.0f; // paso máximo de la física de los proyectiles
     static constexpr float NOTICE_TIME = 2.0f;
+    inline static const std::string BOARD_NAME = "Tablón de encargos";
     static constexpr float CONCEAL_RADIUS = 1.6f;      // a esta distancia de un matorral el jugador queda oculto
     static constexpr float PROP_RANGE = 40.0f;         // solo los nodos tan cerca del jugador cuentan como sólidos
 
@@ -129,6 +130,7 @@ struct Scene {
     PlayerProgress progress;  // nivel, experiencia y medallas del jugador
     PlayerHealth health;      // vida del jugador (caídas, ahogamiento)
     ResearchMachine machine;  // máquina de investigación (fija): el PC del inicio
+    DirectX::XMFLOAT3 boardPos{ Crops::Farm::X + 4.5f, Physics::World::START_HEIGHT, Crops::Farm::Z + 5.0f }; // tablón de encargos, junto al vendedor de la base
     ResearchMachine baseMachine{ { Crops::Farm::X + Crops::STATION_X, Physics::World::START_HEIGHT, Crops::Farm::Z + Crops::STATION_Z + 3.2f }, 0.0f }; // el PC de dentro de la base, junto a la estación
     Portal gate{ { -6.0f, Physics::World::START_HEIGHT, 3.0f }, 0.6f };                                        // portal del inicio: lleva a la granja
     Portal farmGate{ { Crops::Farm::X, Physics::World::START_HEIGHT, Crops::Farm::Z }, 0.0f };               // portal de la granja: vuelve al inicio
@@ -271,6 +273,7 @@ struct Scene {
         for (const ResourceNode& node : nodes) if (!node.gone() && !node.vein() && !node.decor() && nearPlayer(node.body.position, PROP_RANGE)) world.props.push_back(node.solid());
         world.props.push_back(machine.solid());
         world.props.push_back(baseMachine.solid());
+        world.props.push_back({ { boardPos.x, boardPos.y + 1.0f, boardPos.z }, { 0.9f, 1.0f, 0.2f } });
         world.props.push_back(gate.solid());
         world.props.push_back(farmGate.solid());
         world.props.push_back(oak.solid());
@@ -607,6 +610,9 @@ struct Scene {
         } else if (ia.kind == Interaction::MACHINE) {
             s.interactVerb = USE_VERB;
             s.interactTarget = &MACHINE_NAME;
+        } else if (ia.kind == Interaction::BOARD) {
+            s.interactVerb = EXAMINE_VERB;
+            s.interactTarget = &BOARD_NAME;
         } else if (ia.kind == Interaction::STATION) {
             s.interactVerb = USE_VERB;
             s.interactTarget = &STATION_NAME;
@@ -773,6 +779,7 @@ struct Scene {
                 return { StarterMachine::POSITION.x, StarterMachine::POSITION.y + StarterMachine::DECK_HEIGHT + 1.4f, StarterMachine::POSITION.z };
             }
             case Interaction::STATUE:  return { LegendFight::STATUE.x, LegendFight::STATUE.y + 4.4f, LegendFight::STATUE.z };
+            case Interaction::BOARD:   return { boardPos.x, boardPos.y + 2.6f, boardPos.z };
             case Interaction::EGGS:    return { incubator.position.x, incubator.position.y + EggIncubator::HEIGHT + 1.2f, incubator.position.z };
             case Interaction::PORTAL:  return above(inFarm() ? farmGate.body : gate.body, Portal::HEIGHT + 0.5f);
             case Interaction::STATION: return { stationPos().x, stationPos().y + 1.9f, stationPos().z };
@@ -855,7 +862,7 @@ struct Scene {
             m_summary.clear();
         } else if (!here && m_wasFarm) farmWork.leave();
         m_wasFarm = here;
-        if (here) stepCrew(dt, true);
+        if (here) { stepCrew(dt, true); stepBuilders(dt); }
     }
 
     // Sitios de trabajo del hogar: los huecos de las estaciones (un trabajador guarda el índice).
@@ -1101,6 +1108,45 @@ struct Scene {
         }
     }
 
+    // Los constructores se ven en la base: van a la obra en marcha (la más cercana a cada uno) y martillean; sin obra esperan junto a la estación.
+    void stepBuilders(float dt) {
+        const std::vector<OwnedPokemon>& team = storage.builders();
+        std::vector<FarmWork::Worker>& crew = farmWork.builderCrew();
+        crew.resize(team.size());
+        for (size_t i = 0; i < team.size(); ++i) {
+            FarmWork::Worker& w = crew[i];
+            const float angle = 3.6f + static_cast<float>(i) * 0.9f, restX = world.flat.x + std::cos(angle) * 8.5f, restZ = world.flat.z + std::sin(angle) * 8.5f;
+            if (!w.placed) { w.x = restX; w.z = restZ; w.placed = true; }
+            w.working = false;
+            int target = -1;
+            float best = 1e9f;
+            for (size_t k = 0; k < home.stations.size(); ++k) {
+                const Base::Station& st = home.stations[k];
+                if (!st.built || st.buildLeft <= 0.0f) continue;
+                const float dx = st.position.x - w.x, dz = st.position.z - w.z, d2 = dx * dx + dz * dz;
+                if (d2 < best) { best = d2; target = static_cast<int>(k); }
+            }
+            float tx = restX, tz = restZ, lookX = 0.0f, lookZ = 0.0f;
+            if (target >= 0) {
+                const Base::Station& st = home.stations[static_cast<size_t>(target)];
+                const StationType* type = m_data->station(st.typeId);
+                const float stand = (type ? type->size * 0.5f : 1.5f) + 0.9f;
+                const float a = static_cast<float>(i) * 2.2f + 0.6f;
+                tx = st.position.x + std::cos(a) * stand;
+                tz = st.position.z + std::sin(a) * stand;
+                lookX = st.position.x; lookZ = st.position.z;
+            }
+            const float dx = tx - w.x, dz = tz - w.z, d = std::sqrt(dx * dx + dz * dz);
+            if (d > 0.45f) {
+                const float step = (std::min)(d, FarmWork::WALK_SPEED * dt);
+                w.x += dx / d * step; w.z += dz / d * step;
+                w.yaw = std::atan2(dx, dz);
+                continue;
+            }
+            if (target >= 0) { w.yaw = std::atan2(lookX - w.x, lookZ - w.z); w.working = true; }
+        }
+    }
+
     public:
     // --- Estación de la base: subir el nivel de la base; las mesas de trabajo (cada una con su nivel) y el modo construcción ---
     DirectX::XMFLOAT3 stationPos() const { return { Crops::Farm::X + Crops::STATION_X, Physics::World::START_HEIGHT, Crops::Farm::Z + Crops::STATION_Z }; }
@@ -1325,6 +1371,7 @@ struct Scene {
         const DirectX::XMFLOAT3 st = stationPos();
         if (overlapsCircle(x, z, half, st.x, st.z, 1.8f)) return false;                       // la estación de la base
         if (overlapsCircle(x, z, half, baseMachine.position.x, baseMachine.position.z, 1.6f)) return false; // el PC de la base
+        if (overlapsCircle(x, z, half, boardPos.x, boardPos.z, 1.5f)) return false; // el tablón de encargos
         if (overlapsCircle(x, z, half, player.body.position.x, player.body.position.z, 0.6f)) return false; // el propio jugador
         for (const Trainer& t : trainers) if (t.style == Trainer::Style::SEEDS && overlapsCircle(x, z, half, t.body.position.x, t.body.position.z, 1.4f)) return false; // el tendero de semillas
         for (size_t oi = 0; oi < home.stations.size(); ++oi) {
@@ -1452,6 +1499,7 @@ struct Scene {
             const ResourceNode& node = nodes[static_cast<size_t>(plot.node)];
             list.push_back("sl|" + std::to_string(i) + "|" + std::to_string(plot.plan) + "|" + std::to_string(node.gone() ? 0 : node.typeId()) + "|" + std::to_string(node.growth()) + "|" + std::to_string(node.fruitRipeness()));
         }
+        for (const Order& o : orders) list.push_back("or|" + std::to_string(o.itemId) + "|" + std::to_string(o.quantity) + "|" + std::to_string(o.reward));
         return list;
     }
 
@@ -1467,6 +1515,9 @@ struct Scene {
                 if (st.buildLeft > 0.0f) home.apply(*m_data, nodes, plots, a);
             }
         }
+        orders.clear();
+        for (const std::string& text : list) { int item = 0, qty = 0, reward = 0; if (std::sscanf(text.c_str(), "or|%d|%d|%d", &item, &qty, &reward) == 3 && m_data->item(item) && qty > 0 && static_cast<int>(orders.size()) < ORDER_SLOTS) orders.push_back({ item, qty, reward }); }
+        refillOrders();
         storage.setFarmSlots(baseWorkers());
         for (const std::string& text : list) { // lo plantado en cada hueco
             int index = 0, plan = -1, typeId = 0;
@@ -1688,6 +1739,13 @@ struct Scene {
         context.night = dayCycle.isNight();
         context.depth = underground ? habitats.under().depthAt(x, z) : world.waterDepth(x, z);
         context.rod = rod;
+        if (!underground) { // ¿hay agua cerca? (para los pokémon que no se acercan al agua)
+            for (int ring = 1; ring <= 3 && !context.nearWater; ++ring)
+                for (int k = 0; k < 8 && !context.nearWater; ++k) {
+                    const float a = static_cast<float>(k) * 0.7853982f, r = static_cast<float>(ring) * 5.0f;
+                    context.nearWater = world.waterDepth(x + std::cos(a) * r, z + std::sin(a) * r) > WildSpawn::MAX_LAND_DEPTH;
+                }
+        }
         return context;
     }
 
@@ -1698,8 +1756,11 @@ struct Scene {
         if (index < 0) return false;
         target.setSpecies(index, m_data->species[index].id, PokemonRules::rollLevel(m_data->species[index]), PokemonRules::rollShiny());
         warnIfOutOfBand(m_data->species[index], target.level());
-        target.setSwims(m_data->species[index].swims);
-        target.setMotion(m_data->species[index].floats, m_data->species[index].flies, m_data->species[index].skates, m_data->species[index].glides);
+        const PokemonSpecies& chosen = m_data->species[index];
+        const float depthHere = world.waterDepth(target.body.position.x, target.body.position.z);
+        target.setSwims(chosen.waterMode >= 2 && chosen.waterMode <= 3 ? true : chosen.waterMode == 1 && depthHere > WildSpawn::MAX_LAND_DEPTH);
+        target.setMotion(chosen.floats, chosen.flies, chosen.skates, chosen.glides);
+        if (chosen.waterMode == 2 || (chosen.waterMode == 1 && depthHere > WildSpawn::MAX_LAND_DEPTH)) target.setDive(0.0f, true); // se queda en la superficie
         return perchOnTree(target, m_data->species[index].name);
     }
 
@@ -2367,6 +2428,10 @@ struct Scene {
             best = d2;
             m_interaction = { Interaction::MACHINE, 0 };
         }
+        if (inFarm()) { // el tablón de encargos
+            const float bx = boardPos.x - player.body.position.x, bz = boardPos.z - player.body.position.z;
+            if (const float d2 = bx * bx + bz * bz; d2 <= 3.2f * 3.2f && d2 < best) { best = d2; m_interaction = { Interaction::BOARD, 0 }; }
+        }
         if (inFarm()) { // el PC de dentro de la base
             const float bx = baseMachine.body.position.x - player.body.position.x, bz = baseMachine.body.position.z - player.body.position.z;
             if (const float d2 = bx * bx + bz * bz; d2 <= baseMachine.reach() * baseMachine.reach() && d2 < best) { best = d2; m_interaction = { Interaction::MACHINE, 1 }; }
@@ -2545,6 +2610,7 @@ struct Scene {
             if (legend.active) showNotice(Notice::INFO, "Ya hay un legendario invocado");
             else startLegend();
         } else if (m_interaction.kind == Interaction::MACHINE) researchRequested = true;
+        else if (m_interaction.kind == Interaction::BOARD) { m_boardOpen = true; shopRequested = true; if (orders.empty()) refillOrders(); }
         else if (m_interaction.kind == Interaction::STATION) { baseFocus = -1; baseRequested = true; }
         else if (m_interaction.kind == Interaction::WORKTABLE) { baseFocus = m_interaction.index; baseRequested = true; }
         else if (m_interaction.kind == Interaction::PORTAL) startWarp(inFarm() ? WARP_HOME : WARP_FARM);
@@ -2553,7 +2619,7 @@ struct Scene {
             else showNotice(Notice::INFO, std::string(Professor::NAME) + ": ¡Cuida bien de tu compañero, " + playerName + "!");
         }
         else if (m_interaction.kind == Interaction::TRAINER) {
-            if (trainers[m_interaction.index].style == Trainer::Style::SHOP || trainers[m_interaction.index].style == Trainer::Style::SEEDS) { m_shopSeeds = trainers[m_interaction.index].style == Trainer::Style::SEEDS; shopRequested = true; }
+            if (trainers[m_interaction.index].style == Trainer::Style::SHOP || trainers[m_interaction.index].style == Trainer::Style::SEEDS) { m_boardOpen = false; m_shopSeeds = trainers[m_interaction.index].style == Trainer::Style::SEEDS; shopRequested = true; }
             else if (trainers[m_interaction.index].style == Trainer::Style::NURSE) { storage.healAll(); showNotice(Notice::INFO, trainers[m_interaction.index].name + ": ¡Tus pokémon están como nuevos!"); }
             else startDuel(m_interaction.index);
         }
@@ -3172,7 +3238,7 @@ struct Scene {
     }
 
     struct Interaction {
-        enum Kind { NONE, CHEST, NODE, GROUND, MACHINE, PORTAL, PROFESSOR, WEAKENED, FRUIT, PLOT, TRAINER, STATION, WORKTABLE, STARTER, STATUE, EGGS } kind = NONE;
+        enum Kind { NONE, CHEST, NODE, GROUND, MACHINE, PORTAL, PROFESSOR, WEAKENED, FRUIT, PLOT, TRAINER, STATION, WORKTABLE, STARTER, STATUE, EGGS, BOARD } kind = NONE;
         int index = -1;
     };
 
@@ -3235,6 +3301,7 @@ struct Scene {
     static constexpr float FLOWER_CHECK_SECONDS = 2.0f; // cada cuánto se intenta hacer brotar una flor
     float m_flowerTimer = 0.0f;
     std::vector<float> m_flowerWeights;
+    bool m_boardOpen = false; // la pantalla abierta es el tablón de encargos y no la tienda
     bool m_shopSeeds = false;  // la tienda abierta es la de semillas de la base
     int m_seedCrop = -1;       // cultivo cuyas semillas se siembran
     int m_pendingPlot = -1;    // parcela a la que se siembra cuando se elige la semilla
@@ -3748,6 +3815,49 @@ struct Scene {
             }
         }
         return stock;
+    }
+    // Qué admite cada tienda al vender: la de la base solo los productos de sus mesas (madera, minerales y cultivos); la del tendero, todo lo demás.
+    // --- Tablón de encargos de la base: pedidos al azar (según el nivel de la base) que se entregan con materiales de la mochila ---
+    struct Order { int itemId = -1; int quantity = 0; int reward = 0; };
+    static constexpr int ORDER_SLOTS = 3;
+    std::vector<Order> orders;
+    bool boardRequested = false;
+
+    void refillOrders() {
+        std::vector<const BaseOrderType*> pool;
+        for (const BaseOrderType& type : m_data->baseOrders) if (type.minBaseLevel <= home.level && m_data->materialItem(type.materialId)) pool.push_back(&type);
+        for (int guard = 0; guard < 40 && static_cast<int>(orders.size()) < ORDER_SLOTS && !pool.empty(); ++guard) {
+            const BaseOrderType& type = *pool[static_cast<size_t>(RandomUtil::integer(0, static_cast<int>(pool.size()) - 1))];
+            const Item* item = m_data->materialItem(type.materialId);
+            bool taken = false;
+            for (const Order& o : orders) taken = taken || o.itemId == item->id;
+            if (taken && pool.size() > orders.size()) continue; // no repite material mientras haya otros
+            Order order;
+            order.itemId = item->id;
+            order.quantity = RandomUtil::integer(type.minQty, type.maxQty);
+            order.reward = (std::max)(20, static_cast<int>(std::lround(static_cast<float>(order.quantity * (std::max)(item->sellPrice, 4)) * m_data->setting("order.reward_factor", 1.8f))));
+            orders.push_back(order);
+        }
+    }
+    bool orderReady(int index) const { return index >= 0 && index < static_cast<int>(orders.size()) && inventory.count(orders[static_cast<size_t>(index)].itemId) >= orders[static_cast<size_t>(index)].quantity; }
+    bool completeOrder(int index) {
+        if (!orderReady(index)) return false;
+        const Order order = orders[static_cast<size_t>(index)];
+        inventory.take(order.itemId, order.quantity);
+        inventory.addMoney(order.reward);
+        orders.erase(orders.begin() + index);
+        refillOrders();
+        showNotice(Notice::REWARD, "Encargo entregado: +" + std::to_string(order.reward) + " pokémonedas");
+        return true;
+    }
+    bool shopIsBoard() const { return m_boardOpen; }
+
+    bool shopIsBase() const { return m_shopSeeds; }
+    bool shopCanSell(const Item& item) const {
+        std::string category;
+        for (const ItemCategoryInfo& c : m_data->categories) if (c.id == item.categoryId) { category = c.name; break; }
+        const bool farmGoods = category == "Madera" || category == "Minerales" || category == "Cultivos";
+        return m_shopSeeds ? farmGoods : !(farmGoods || category == "Semillas");
     }
     // Compra 'quantity' unidades (o las que alcance el dinero). Devuelve el texto del resultado ("" si no pudo comprar nada).
     std::string shopBuy(int itemId, int quantity) {

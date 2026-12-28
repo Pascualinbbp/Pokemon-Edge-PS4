@@ -38,8 +38,54 @@ namespace ShopComponent {
 
     inline void reset() { detail::state() = {}; }
 
+    // Tablón de encargos de la base: cada encargo pide unas unidades de un material y paga pokémonedas al entregarlo.
+    inline void renderBoard(GameState& gameState, GameState back, GameEngine& engine) {
+        using namespace detail;
+        State& s = state();
+        const GameData& data = engine.data();
+        const ImVec2 screen = ImGui::GetIO().DisplaySize;
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0.0f, 0.0f), screen, IM_COL32(0, 0, 0, 160));
+        const float width = (std::min)(820.0f, screen.x - 60.0f), height = (std::min)(520.0f, screen.y - 60.0f);
+        const ImVec2 origin((screen.x - width) * 0.5f, (screen.y - height) * 0.5f);
+        GuiCards::panel(dl, origin, ImVec2(origin.x + width, origin.y + height));
+        GuiCards::text(dl, ImVec2(origin.x + 26.0f, origin.y + 18.0f), IM_COL32(255, 255, 255, 255), "Tablón de encargos", 1.5f);
+        const std::vector<Scene::Order>& orders = engine.orders();
+        constexpr float CARD_H = 92.0f, GAP = 10.0f;
+        float y = origin.y + 72.0f;
+        int deliver = -1;
+        for (size_t i = 0; i < orders.size(); ++i) {
+            const Scene::Order& order = orders[i];
+            const Item* item = data.item(order.itemId);
+            if (!item) continue;
+            const bool ready = engine.orderReady(static_cast<int>(i));
+            const ImVec2 a(origin.x + 26.0f, y), b(origin.x + width - 26.0f, y + CARD_H);
+            dl->AddRectFilled(a, b, GuiStyle::SURFACE, 14.0f);
+            dl->AddRect(a, b, ready ? IM_COL32(120, 230, 150, 200) : IM_COL32(255, 255, 255, 40), 14.0f, 0, 2.0f);
+            ItemIcon::item(dl, ImVec2(a.x + 44.0f, y + CARD_H * 0.5f), 26.0f, *item, data);
+            char line[128];
+            std::snprintf(line, sizeof(line), "Entregar %d x %s", order.quantity, data.itemName(*item).c_str());
+            GuiCards::text(dl, ImVec2(a.x + 90.0f, y + 14.0f), IM_COL32(255, 255, 255, 255), line, 1.1f);
+            std::snprintf(line, sizeof(line), "Recompensa: %d pokémonedas   -   Tienes %d", order.reward, engine.inventory().count(order.itemId));
+            GuiCards::text(dl, ImVec2(a.x + 90.0f, y + 50.0f), ready ? IM_COL32(120, 230, 150, 255) : IM_COL32(255, 215, 90, 255), line, 0.9f);
+            ImGui::SetCursorScreenPos(ImVec2(b.x - 170.0f, y + (CARD_H - 42.0f) * 0.5f));
+            ImGui::PushID(static_cast<int>(i) + 7000);
+            if (GuiCards::button("##deliver", "ENTREGAR", ImVec2(150.0f, 42.0f), ready, IM_COL32(60, 150, 90, 255))) deliver = static_cast<int>(i);
+            ImGui::PopID();
+            y += CARD_H + GAP;
+        }
+        if (orders.empty()) GuiCards::text(dl, ImVec2(origin.x + 30.0f, origin.y + 80.0f), GuiStyle::MUTED, "No hay encargos por ahora.", 1.0f);
+        if (deliver >= 0) engine.completeOrder(deliver);
+        GuiCards::text(dl, ImVec2(origin.x + 26.0f, origin.y + height - 48.0f), GuiStyle::MUTED, "Los encargos nuevos dependen del nivel de la base.  ESC: salir", 0.9f);
+        ImGui::SetCursorScreenPos(ImVec2(origin.x + width - 26.0f - 120.0f, origin.y + height - 54.0f));
+        const bool exit = GuiCards::button("##exitBoard", "SALIR", ImVec2(120.0f, 36.0f), true, IM_COL32(70, 70, 92, 255));
+        (void)s;
+        if (exit || GuiInput::backPressed()) gameState = back;
+    }
+
     inline void render(GameState& gameState, GameState back, GameEngine& engine) {
         using namespace detail;
+        if (engine.shopIsBoard()) { renderBoard(gameState, back, engine); return; }
         State& s = state();
         const GameData& data = engine.data();
         Inventory& inventory = engine.inventory();
@@ -50,7 +96,7 @@ namespace ShopComponent {
         const float width = (std::min)(1020.0f, screen.x - 60.0f), height = (std::min)(680.0f, screen.y - 60.0f);
         const ImVec2 origin((screen.x - width) * 0.5f, (screen.y - height) * 0.5f);
         GuiCards::panel(dl, origin, ImVec2(origin.x + width, origin.y + height));
-        GuiCards::text(dl, ImVec2(origin.x + 26.0f, origin.y + 18.0f), IM_COL32(255, 255, 255, 255), "Tienda Pokémon", 1.5f);
+        GuiCards::text(dl, ImVec2(origin.x + 26.0f, origin.y + 18.0f), IM_COL32(255, 255, 255, 255), engine.shopIsBase() ? "Tienda de la base" : "Tienda Pokémon", 1.5f);
         char money[48];
         std::snprintf(money, sizeof(money), "%d pokémonedas", inventory.money());
         GuiCards::chip(dl, ImVec2(origin.x + width - 26.0f - GuiCards::textWidth(money, 0.95f) - 16.0f, origin.y + 22.0f), money, IM_COL32(190, 140, 20, 255), 0.95f);
@@ -60,7 +106,7 @@ namespace ShopComponent {
         if (!s.selling) {
             for (const Item* item : engine.shopStock()) all.push_back({ item, inventory.count(item->id) });
         } else {
-            inventory.forEach([&](const Item& item, int count) { if (item.sellPrice > 0 && count > 0) all.push_back({ &item, count }); });
+            inventory.forEach([&](const Item& item, int count) { if (item.sellPrice > 0 && count > 0 && engine.shopCanSell(item)) all.push_back({ &item, count }); });
         }
         std::vector<int> categories;
         for (const Row& row : all) if (std::find(categories.begin(), categories.end(), row.item->categoryId) == categories.end()) categories.push_back(row.item->categoryId);

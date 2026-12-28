@@ -86,6 +86,8 @@ struct PokemonSpecies {
     int generationId = -1;    // generación (tabla generation)
     int rarityId = -1;        // rareza (tabla rarity)
     std::vector<Evolution> evolutions; // vacío = no evoluciona
+    // Dónde puede estar respecto al agua (columna water_mode): 0 tierra, 1 anfibio (tierra o agua), 2 solo en la superficie del agua, 3 solo bajo el agua, 4 seco (ni se acerca al agua).
+    int waterMode = 0;
     bool swims = false;       // acuático: solo aparece donde hay agua y se mueve por ella
     bool floats = false;      // levita sobre el suelo (regla del motor, no habilidad)
     bool flies = false;       // vuela

@@ -145,6 +145,26 @@ class PokemonStorage {
         m_farm.erase(m_farm.begin() + slot);
         return true;
     }
+    // Entre el equipo y los huecos del hogar (trabajadores o constructores) sin pasar por el PC. Con el hueco ocupado, intercambian.
+    bool teamToBase(int teamIndex, bool builder, int slot = -1) {
+        if (teamIndex < 0 || teamIndex >= static_cast<int>(m_team.size())) return false;
+        std::vector<OwnedPokemon>& list = builder ? m_builders : m_farm;
+        const int capacity = builder ? BUILDER_SLOTS : m_farmSlots;
+        if (slot >= 0 && slot < static_cast<int>(list.size())) { std::swap(m_team[teamIndex], list[slot]); return true; }
+        if (static_cast<int>(list.size()) >= capacity || m_team.size() <= 1) return false;
+        list.push_back(m_team[teamIndex]);
+        eraseFromTeam(teamIndex);
+        return true;
+    }
+    bool baseToTeam(bool builder, int slot, int teamIndex = -1) {
+        std::vector<OwnedPokemon>& list = builder ? m_builders : m_farm;
+        if (slot < 0 || slot >= static_cast<int>(list.size())) return false;
+        if (teamIndex >= 0 && teamIndex < static_cast<int>(m_team.size())) { std::swap(m_team[teamIndex], list[slot]); return true; }
+        if (teamFull()) return false;
+        m_team.push_back(list[slot]);
+        list.erase(list.begin() + slot);
+        return true;
+    }
     bool teamFull() const { return static_cast<int>(m_team.size()) >= TEAM_SIZE; }
     bool pcFull() const { return static_cast<int>(m_pc.size()) >= PC_CAPACITY; }
     bool empty() const { return m_team.empty() && m_pc.empty() && m_farm.empty() && m_builders.empty(); }

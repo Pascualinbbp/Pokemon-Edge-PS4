@@ -58,6 +58,7 @@ struct GameData {
     std::vector<int> starterFallbacks; // especies que se ofrecen cuando se acaban los iniciales (tabla starter_fallback)
     std::map<std::string, double> settings; // tabla game_setting (clave -> valor)
     std::vector<BaseLevel> baseLevels;
+    std::vector<BaseOrderType> baseOrders; // lo que puede pedir el tablón de encargos de la base
     std::vector<StationType> stations;
     std::vector<StationCategory> stationCategories; // categorías del menú de construcción
     std::vector<Plantable> plantables;

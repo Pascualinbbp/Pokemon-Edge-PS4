@@ -52,7 +52,7 @@ struct StationType {
 
     int maxLevel() const { return static_cast<int>(levels.size()); }
     const StationLevel* at(int level) const { return level >= 1 && level <= maxLevel() ? &levels[static_cast<size_t>(level - 1)] : nullptr; }
-    int maxSlots() const { if (role == Role::INCUBATOR) return 0; int slots = 1; for (const StationLevel& l : levels) slots = slots < l.slots ? l.slots : slots; return slots; }
+    int maxSlots() const { if (role == Role::INCUBATOR) return 0; if (plants()) return 1; /* parcela única: subir de nivel no añade huecos */ int slots = 1; for (const StationLevel& l : levels) slots = slots < l.slots ? l.slots : slots; return slots; }
     bool plants() const { return role == Role::CROP || role == Role::TREE; } // se siembra (cultivos y árboles) en lugar de extraer
 };
 
@@ -74,4 +74,12 @@ struct Plantable {
     int growSeconds = 0;     // 0 = el que tenga el nodo
     int stages = 0;          // etapas de crecimiento con modelo 3D (0 = se dibuja con bloques)
     int minLevel = 1;        // nivel de la estación a partir del cual se puede plantar
+};
+
+// Qué puede pedir el tablón de encargos de la base (tabla base_order): un material, desde qué nivel de la base y entre cuántas unidades.
+struct BaseOrderType {
+    int materialId = -1;
+    int minBaseLevel = 0;
+    int minQty = 1;
+    int maxQty = 1;
 };

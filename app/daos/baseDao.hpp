@@ -26,6 +26,21 @@ class BaseDao {
         return levels;
     }
 
+    // Encargos posibles del tablón de la base. Sin la tabla base_order (base de datos antigua) se usan los dos materiales básicos.
+    std::vector<BaseOrderType> findOrders() const {
+        std::vector<BaseOrderType> orders;
+        for (const auto& row : SqliteUtil::executeSelect("SELECT material_id, min_base_level, min_qty, max_qty FROM base_order ORDER BY id;")) {
+            BaseOrderType o;
+            o.materialId = DaoRow::integer(row, "material_id");
+            o.minBaseLevel = DaoRow::integer(row, "min_base_level");
+            o.minQty = (std::max)(1, DaoRow::integer(row, "min_qty"));
+            o.maxQty = (std::max)(o.minQty, DaoRow::integer(row, "max_qty"));
+            orders.push_back(o);
+        }
+        if (orders.empty()) { orders.push_back({ 1, 0, 6, 14 }); orders.push_back({ 2, 0, 6, 14 }); }
+        return orders;
+    }
+
     std::vector<StationType> findStations() const {
         std::vector<StationType> stations;
         for (const auto& row : SqliteUtil::executeSelect("SELECT id, name, description, role, COALESCE(skill_id, -1) AS skill_id, size, slot_size, slot_columns, reach, grid_w, grid_d, build_price, COALESCE(category_id, 0) AS category_id, COALESCE(sprite, '') AS sprite FROM station_type ORDER BY id;")) {
@@ -39,6 +54,7 @@ class BaseDao {
             type.size = DaoRow::real(row, "size");
             type.slotSize = DaoRow::real(row, "slot_size");
             type.slotColumns = (std::max)(1, DaoRow::integer(row, "slot_columns"));
+            if (type.role == StationType::Role::CROP || type.role == StationType::Role::TREE) { type.slotSize = type.size; type.slotColumns = 1; } // una única parcela que ocupa todo su espacio
             type.reach = DaoRow::real(row, "reach");
             type.gridW = (std::max)(1, DaoRow::integer(row, "grid_w"));
             type.gridD = (std::max)(1, DaoRow::integer(row, "grid_d"));

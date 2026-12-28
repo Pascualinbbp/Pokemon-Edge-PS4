@@ -16,7 +16,7 @@ namespace BaseRules {
 
     inline bool canUpgradeStation(const StationType& type, int level) { return level < type.maxLevel(); }
     inline const std::vector<MaterialCost>& upgradeStationCost(const StationType& type, int level) { static const std::vector<MaterialCost> none; const StationLevel* l = type.at(level + 1); return l ? l->cost : none; }
-    inline int slots(const StationType& type, int level) { const StationLevel* l = type.at(level); return l ? l->slots : 1; }
+    inline int slots(const StationType& type, int level) { if (type.plants()) return 1; const StationLevel* l = type.at(level); return l ? l->slots : 1; }
     inline float yield(const StationType& type, int level) { const StationLevel* l = type.at(level); return l ? l->yield : 1.0f; }
     inline float timeFactor(const StationType& type, int level) { const StationLevel* l = type.at(level); return l ? l->time : 1.0f; }
 

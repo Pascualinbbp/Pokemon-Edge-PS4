@@ -44,6 +44,7 @@ class DatabaseManager {
         data.starterFallbacks = SettingDao().findStarterFallbacks();
         const BaseDao base;
         data.baseLevels = base.findLevels();
+        data.baseOrders = base.findOrders();
         data.stations = base.findStations();
         data.stationCategories = base.findCategories();
         data.plantables = base.findPlantables();

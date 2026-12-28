@@ -17,6 +17,7 @@ namespace WildSpawn {
         std::vector<float> habitats;                // pesos de HabitatMap::weights
         std::vector<WeatherSystem::Local> weather;  // climas del punto
         bool night = false;
+        bool nearWater = false;                     // hay agua a pocos metros (los pokémon secos no aparecen ahí)
         float depth = 0.0f;                         // profundidad del agua en el punto (0 = tierra)
         int rod = 0;                                // nivel de la caña con la que se pesca (0 = no se pesca)
     };
@@ -31,8 +32,17 @@ namespace WildSpawn {
     }
 
     // ¿Puede la especie estar en ese punto? Sobre el agua solo los que nadan.
+    inline constexpr float SURFACE_DEPTH = 0.6f;    // agua mínima para los que viven en la superficie
+    inline constexpr float DEEP_DEPTH = 1.5f;       // y para los que viven bajo el agua
     inline bool fits(const PokemonSpecies& species, const Context& context) {
-        return species.swims || species.skates || context.depth <= MAX_LAND_DEPTH; // sobre el agua solo los que nadan o la patinan
+        if (context.rod > 0) return species.waterMode >= 1 && species.waterMode <= 3; // pescar: solo salen los que viven en el agua
+        switch (species.waterMode) {
+            case 1:  return true;                                                              // anfibio: tierra o agua
+            case 2:  return context.depth >= SURFACE_DEPTH;                                    // superficie del agua
+            case 3:  return context.depth >= DEEP_DEPTH;                                       // bajo el agua
+            case 4:  return context.depth <= MAX_LAND_DEPTH && !context.nearWater;             // seco: lejos del agua
+            default: return species.skates || context.depth <= MAX_LAND_DEPTH;                 // tierra firme
+        }
     }
 
     // Peso base de la especie en el punto (0 = no aparece aquí); la rareza de la especie lo multiplica en baseOf.
@@ -54,7 +64,7 @@ namespace WildSpawn {
     // Solo pican los que nadan. Con rod 0 no afecta.
     inline float rodFactor(const PokemonSpecies& species, const Context& context) {
         if (context.rod <= 0) return 1.0f;
-        if (!species.swims) return 0.0f;
+        if (species.waterMode < 1 || species.waterMode > 3) return 0.0f;
         const int needed = species.catchRate >= ROD_COMMON ? 1 : species.catchRate >= ROD_UNCOMMON ? 2 : 3;
         if (context.rod < needed) return 0.0f;
         const float rarity = 1.0f - (std::min)(species.catchRate, 255) / 255.0f;

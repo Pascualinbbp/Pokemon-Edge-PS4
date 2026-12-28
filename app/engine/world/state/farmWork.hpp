@@ -61,10 +61,13 @@ class FarmWork {
     }
 
     std::vector<Worker>& crew() { return m_workers; }
+    std::vector<Worker>& builderCrew() { return m_builders; }   // los constructores: caminan hasta la obra y trabajan en ella
+    const std::vector<Worker>& builders() const { return m_builders; }
     const std::vector<Worker>& workers() const { return m_workers; }
     void sync(size_t count) { m_workers.resize(count); }
 
     private:
     long long m_clock = 0;
     std::vector<Worker> m_workers;
+    std::vector<Worker> m_builders;
 };

@@ -168,6 +168,7 @@ class Renderer3D {
     void addPotionFx(const Scene& scene, DirectX::CXMMATRIX hand);
     void addFootprints(const Scene& scene);
     void addMachine(const ResearchMachine& machine);
+    void addBoard(const Scene& scene);
     void addStatue(const Scene& scene);
     void addIncubator(const Scene& scene);
     void addLegendZones(const Scene& scene);

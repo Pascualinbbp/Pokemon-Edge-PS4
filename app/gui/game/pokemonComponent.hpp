@@ -50,12 +50,14 @@ namespace PokemonComponent {
             bool active = false;
             bool pad = false;
             Place from;
+            int base = -1; // >= 0: se mueve un pokémon de un hueco del hogar (0..7 trabajadores, 1000+ constructores) en lugar de uno del equipo o del PC
         };
         struct SlotRect {
             Place place;
             ImVec2 a, b;
         };
 
+        inline const GameData* gameData = nullptr; // para comprobar la habilidad de construir al mover entre equipo y hogar
         inline bool manage = false;              // true en el PC de la máquina del inicio: solo ahí se mueven y liberan pokémon; en el menú rápido solo se ven
         inline Place selection;
         inline Held held;
@@ -105,10 +107,35 @@ namespace PokemonComponent {
             return place.index >= 0 && place.index < static_cast<int>(list.size()) ? &list[place.index] : nullptr;
         }
 
+        inline bool isBuilderSpecies(int speciesId) {
+            const PokemonSpecies* species = gameData ? gameData->speciesById(speciesId) : nullptr;
+            return species && species->skillId == FarmWork::SKILL_BUILD;
+        }
+        inline const OwnedPokemon* heldOwned(const PokemonStorage& storage) {
+            if (held.base < 0) return ownedAt(storage, held.from);
+            const bool builder = held.base >= 1000;
+            const std::vector<OwnedPokemon>& list = builder ? storage.builders() : storage.farm();
+            const int slot = builder ? held.base - 1000 : held.base;
+            return slot >= 0 && slot < static_cast<int>(list.size()) ? &list[static_cast<size_t>(slot)] : nullptr;
+        }
+        // Un pokémon del hogar suelto sobre el equipo (intercambia o entra) o sobre el PC (vuelve a la caja).
+        inline void dropFromBase(PokemonStorage& storage, const Place& to) {
+            const bool builder = held.base >= 1000;
+            const int slot = builder ? held.base - 1000 : held.base;
+            held.active = false;
+            held.base = -1;
+            if (to.inTeam) {
+                const bool swap = to.index >= 0 && to.index < static_cast<int>(storage.team().size());
+                if (builder && swap && !isBuilderSpecies(storage.team()[static_cast<size_t>(to.index)].speciesId)) return; // solo constructores en un hueco de obra
+                if (storage.baseToTeam(builder, slot, swap ? to.index : -1)) clearMarks();
+            } else if (builder ? storage.recallFromBuilders(slot) : storage.recallFromFarm(slot)) clearMarks();
+        }
+
         inline std::string title(const PokemonSpecies& species, const OwnedPokemon& owned) { return (owned.shiny ? "* " : "") + species.name; }
 
         // --- Mover pokémon ---
         inline void drop(PokemonStorage& storage, const Place& to) {
+            if (held.base >= 0) { dropFromBase(storage, to); return; }
             Place landed = to;
             const Place from = held.from;
             held.active = false;
@@ -141,16 +168,29 @@ namespace PokemonComponent {
             return storage.sendToBuilders(pcIndex, slot);
         }
 
+        // Del equipo a un hueco del hogar (index >= 1000: constructor), directo y sin pasar por el PC.
+        inline void sendTeamToBase(const GameData& data, PokemonStorage& storage, int teamIndex, int placeIndex) {
+            (void)data;
+            const bool builder = placeIndex >= 1000;
+            const int slot = builder ? placeIndex - 1000 : placeIndex;
+            const std::vector<OwnedPokemon>& list = builder ? storage.builders() : storage.farm();
+            if (teamIndex < 0 || teamIndex >= static_cast<int>(storage.team().size())) return;
+            if (builder && !isBuilderSpecies(storage.team()[static_cast<size_t>(teamIndex)].speciesId)) return;
+            if (builder && slot < static_cast<int>(list.size()) && !isBuilderSpecies(list[static_cast<size_t>(slot)].speciesId)) return;
+            storage.teamToBase(teamIndex, builder, slot < static_cast<int>(list.size()) ? slot : -1);
+        }
+
         // Al soltar el ratón: el pokémon arrastrado va a la casilla bajo el cursor o, si no hay, a la zona (equipo o PC).
         inline void finishDrag(const GameData& data, PokemonStorage& storage) {
             if (!held.active || held.pad || !ImGui::IsMouseReleased(ImGuiMouseButton_Left)) return;
             const ImVec2 mouse = ImGui::GetIO().MousePos;
             const auto inside = [&](const ImVec2& a, const ImVec2& b) { return mouse.x >= a.x && mouse.x <= b.x && mouse.y >= a.y && mouse.y <= b.y; };
-            if (manage && !held.from.inTeam) { // del PC a un hueco de la granja
+            if (manage && held.base < 0) { // del equipo o del PC a un hueco de la granja
                 for (const SlotRect& slot : farmSlots) {
                     if (!inside(slot.a, slot.b)) continue;
                     held.active = false;
-                    if (slot.place.index >= 1000) sendBuilder(data, storage, held.from.index, slot.place.index - 1000 < static_cast<int>(storage.builders().size()) ? slot.place.index - 1000 : -1);
+                    if (held.from.inTeam) sendTeamToBase(data, storage, held.from.index, slot.place.index);
+                    else if (slot.place.index >= 1000) sendBuilder(data, storage, held.from.index, slot.place.index - 1000 < static_cast<int>(storage.builders().size()) ? slot.place.index - 1000 : -1);
                     else storage.sendToFarm(held.from.index, slot.place.index < static_cast<int>(storage.farm().size()) ? slot.place.index : -1);
                     clearMarks();
                     return;
@@ -171,12 +211,16 @@ namespace PokemonComponent {
         // El pokémon que se lleva: pegado al cursor (ratón) o con una marca en su casilla (mando).
         inline void drawHeld(const GameData& data, const PokemonStorage& storage) {
             if (!held.active) return;
-            const OwnedPokemon* owned = ownedAt(storage, held.from);
+            const OwnedPokemon* owned = heldOwned(storage);
             const PokemonSpecies* species = owned ? data.speciesById(owned->speciesId) : nullptr;
-            if (!species) { held.active = false; return; }
+            if (!species) { held.active = false; held.base = -1; return; }
             ImDrawList* fg = ImGui::GetForegroundDrawList();
             if (!held.pad) {
                 TeamCircle::draw(fg, ImGui::GetIO().MousePos, 34.0f, data, *species, owned->level, owned->shiny, owned->ballId, true, 0, 0.85f, storage.fainted(*owned));
+                return;
+            }
+            if (held.base >= 0) { // con el mando, un pokémon del hogar: se elige el destino en el equipo o el PC
+                GuiCards::centeredText(fg, ImVec2(ImGui::GetIO().DisplaySize.x * 0.5f, 28.0f), IM_COL32(255, 255, 255, 255), "Elige destino: equipo o PC", 0.9f);
                 return;
             }
             for (const SlotRect& slot : slots) {
@@ -309,9 +353,10 @@ namespace PokemonComponent {
         inline constexpr float FARM_HEIGHT = 128.0f;
 
         inline void drawFarm(const GameData& data, PokemonStorage& storage, const ImVec2& pos, float width) {
+            gameData = &data;
             ImDrawList* dl = ImGui::GetWindowDrawList();
             char header[160];
-            std::snprintf(header, sizeof(header), "HOGAR: TRABAJADORES  %d / %d  (arrastra un pokémon del PC; cada nivel de la base abre un hueco)      CONSTRUCTORES  %d / %d", static_cast<int>(storage.farm().size()), storage.farmSlots(), static_cast<int>(storage.builders().size()), PokemonStorage::BUILDER_SLOTS);
+            std::snprintf(header, sizeof(header), "HOGAR: TRABAJADORES  %d / %d  (arrastra un pokémon del equipo o del PC; cada nivel de la base abre un hueco)      CONSTRUCTORES  %d / %d", static_cast<int>(storage.farm().size()), storage.farmSlots(), static_cast<int>(storage.builders().size()), PokemonStorage::BUILDER_SLOTS);
             GuiCards::text(dl, pos, IM_COL32(255, 255, 255, 255), header, 1.1f);
             farmSlots.clear();
             constexpr int TOTAL = PokemonStorage::FARM_SLOTS + PokemonStorage::BUILDER_SLOTS;
@@ -331,7 +376,11 @@ namespace PokemonComponent {
                 ImGui::PopID();
                 const bool open = builder || i < storage.farmSlots();
                 if (open) farmSlots.push_back({ { false, index }, a, b });
-                const bool target = open && held.active && !held.from.inTeam && ImGui::IsItemHovered();
+                if (open && filled && manage && !held.active && !selecting) { // un pokémon del hogar se puede arrastrar al equipo o al PC
+                    if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 6.0f)) held = { true, false, Place{}, index };
+                    else if (ImGui::IsItemFocused() && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceLeft, false)) held = { true, true, Place{}, index };
+                }
+                const bool target = open && held.active && held.base < 0 && ImGui::IsItemHovered();
                 dl->AddRectFilled(a, b, builder ? IM_COL32(58, 48, 34, 255) : IM_COL32(40, 44, 58, 255), 10.0f);
                 dl->AddRect(a, b, target ? GuiCards::SELECT : (builder ? IM_COL32(230, 180, 90, filled ? 160 : 90) : IM_COL32(255, 255, 255, filled ? 70 : 40)), 10.0f, 0, target ? 3.0f : 1.5f);
                 const OwnedPokemon* owned = filled ? &list[static_cast<size_t>(slotIndex)] : nullptr;
@@ -347,9 +396,10 @@ namespace PokemonComponent {
                     GuiCards::centeredText(dl, ImVec2(c.x, b.y - 12.0f), works ? IM_COL32(180, 230, 150, 255) : GuiStyle::MUTED, job, 0.85f);
                 }
                 if (!clicked) continue;
-                if (held.active && held.pad && !held.from.inTeam) { // mando: se coge un pokémon del PC y se elige el hueco
+                if (held.active && held.pad && held.base < 0) { // mando: se coge un pokémon del equipo o del PC y se elige el hueco
                     held.active = false;
-                    if (builder) sendBuilder(data, storage, held.from.index, filled ? bi : -1); else storage.sendToFarm(held.from.index, filled ? i : -1);
+                    if (held.from.inTeam) sendTeamToBase(data, storage, held.from.index, filled ? index : (builder ? 1000 + static_cast<int>(storage.builders().size()) : static_cast<int>(storage.farm().size())));
+                    else if (builder) sendBuilder(data, storage, held.from.index, filled ? bi : -1); else storage.sendToFarm(held.from.index, filled ? i : -1);
                     clearMarks();
                 } else if (filled && !held.active && manage) { if (builder) storage.recallFromBuilders(bi); else storage.recallFromFarm(i); }
             }

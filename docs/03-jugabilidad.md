@@ -203,3 +203,16 @@ Los huevos eclosionan en la incubadora, una máquina situada junto al punto de i
 ### Intro y nombre del personaje (v92)
 - Al arrancar se reproduce `assets/video/intro.pev` (vídeo MJPEG propio, 24 fps) con `assets/audio/intro.wav` antes del título; se salta con Enter/Espacio/Esc/clic/mando tras 0,8 s. El vídeo omite los segundos 22–29 del original con fundido cruzado entre 21 y 30.
 - Pantalla de personaje: PC escribe el nombre con el teclado físico; en PS4 se abre el teclado integrado del sistema (`sceImeDialog`, enlazado con `-lSceImeDialog -lSceCommonDialog`).
+
+## Cambios v93
+- Intro: el vídeo omite los segundos 23–29 del original con un fundido cruzado de 2 s (21–23 con 29–31); audio recortado a la misma duración.
+- Personaje: el nombre es libre (sin filtros, hasta 24 caracteres) y el género se elige con dos botones circulares (♂ / ♀).
+- Carga del mundo: solo la pokéball animada (sin barra); sus anillos concéntricos giran, se separan y vuelven a cerrarse.
+- Madera, piedra, semillas y cultivos ya no aparecen sueltos en el mundo: se obtienen en la tienda de la base (semillas) o en las mesas de trabajo.
+- Tienda de la base: compra semillas y solo le vendes madera, minerales y cultivos; el tendero normal no los compra.
+- Tablón de encargos junto al vendedor de la base: 3 encargos aleatorios según el nivel de la base (tabla `base_order`); se entregan con los materiales de la mochila y pagan pokémonedas.
+- Límites de mesas por nivel (sin tope total): nivel 1 → 2 parcelas de cultivo, 1 de árboles, 1 mina, 1 incubadora; cada nivel suma 2 de cultivo, 1 de árboles y 1 mina.
+- Parcelas únicas: cultivo 2x2 y árboles 4x4, el nivel solo desbloquea materiales (también forzado en el código).
+- Constructores: se ven en la base, caminan a la obra y martillean; sin barra de progreso. Hay más especies con la habilidad Construir.
+- PC: se puede pasar del equipo a los huecos de la base (trabajadores/constructores) y al revés sin pasar por el PC.
+- Pokémon salvajes: modo de agua por especie (`pokemon.water_mode`): 0 tierra, 1 anfibio, 2 superficie del agua, 3 bajo el agua, 4 seco (no aparece cerca del agua). Los pokémon de cueva se cargan siempre que estás cerca.

@@ -1304,6 +1304,7 @@ void Renderer3D::collect(const Scene& scene) {
     addFootprints(scene);
     addMachine(scene.machine);
     addMachine(scene.baseMachine);
+    if (scene.atFarm()) addBoard(scene);
     addStatue(scene);
     addIncubator(scene);
     addLegendZones(scene);
@@ -2380,6 +2381,14 @@ void Renderer3D::addFarm(const Scene& scene) {
         const float bob = w.working ? std::sin(m_clock * 14.0f + static_cast<float>(i)) * 0.07f : 0.0f;
         addCreature({ w.x, flat.y + FarmWork::SIZE * 0.5f + bob, w.z }, FarmWork::SIZE, w.yaw, owned.speciesId, owned.shiny);
     }
+    // Los constructores: junto a la obra martillean (sacudida rápida); sin obra esperan en la base.
+    const std::vector<FarmWork::Worker>& builders = scene.farmWork.builders();
+    for (size_t i = 0; i < builders.size() && i < scene.storage.builders().size(); ++i) {
+        const FarmWork::Worker& w = builders[i];
+        const OwnedPokemon& owned = scene.storage.builders()[i];
+        const float hit = w.working ? std::fabs(std::sin(m_clock * 9.0f + static_cast<float>(i) * 1.7f)) * 0.16f : 0.0f;
+        addCreature({ w.x, flat.y + FarmWork::SIZE * 0.5f + hit, w.z }, FarmWork::SIZE, w.yaw + (w.working ? std::sin(m_clock * 9.0f) * 0.12f : 0.0f), owned.speciesId, owned.shiny);
+    }
 }
 
 // Malla de la isla de la granja: un abanico plano de radio medio 1 (se escala al dibujar) con el contorno de Flat::edgeAt.
@@ -2427,6 +2436,22 @@ void Renderer3D::addStation(const Scene& scene) {
     }
 }
 
+// Tablón de encargos de la base: dos postes, un panel de madera y papeles clavados (más papeles cuantos más encargos hay).
+void Renderer3D::addBoard(const Scene& scene) {
+    const XMFLOAT3 p = scene.boardPos;
+    const XMMATRIX at = XMMatrixTranslation(p.x, p.y, p.z);
+    const XMFLOAT4 wood = { 0.42f, 0.28f, 0.14f, 0.0f }, plank = { 0.58f, 0.40f, 0.22f, 0.0f };
+    for (const float sx : { -0.8f, 0.8f }) add(m_cube, XMMatrixScaling(0.14f, 2.1f, 0.14f) * XMMatrixTranslation(sx, 1.05f, 0.0f) * at, wood);
+    add(m_cube, XMMatrixScaling(1.9f, 1.1f, 0.1f) * XMMatrixTranslation(0.0f, 1.55f, 0.0f) * at, plank);
+    add(m_cube, XMMatrixScaling(2.0f, 0.1f, 0.16f) * XMMatrixTranslation(0.0f, 2.15f, 0.0f) * at, wood);
+    const int notes = static_cast<int>(scene.orders.size());
+    for (int i = 0; i < notes; ++i) {
+        const float x = -0.55f + 0.55f * static_cast<float>(i);
+        add(m_cube, XMMatrixScaling(0.42f, 0.55f, 0.03f) * XMMatrixRotationZ(0.08f * static_cast<float>(i - 1)) * XMMatrixTranslation(x, 1.55f, 0.07f) * at, { 0.95f, 0.92f, 0.78f, 0.0f });
+        add(m_cube, XMMatrixScaling(0.07f, 0.07f, 0.04f) * XMMatrixTranslation(x, 1.78f, 0.1f) * at, { 0.85f, 0.2f, 0.2f, 0.0f });
+    }
+}
+
 // Mesas de trabajo construidas (tabla station_type): según su oficio una parcela (tierra y huecos) o una mina (grava, marco de madera y rocas), con una luz por nivel.
 void Renderer3D::addWorkTables(const Scene& scene) {
     for (const Base::Station& st : scene.home.stations) {
@@ -2436,14 +2461,11 @@ void Renderer3D::addWorkTables(const Scene& scene) {
         const XMMATRIX at = XMMatrixRotationY(st.yaw) * XMMatrixTranslation(st.position.x, st.position.y, st.position.z);
         const float half = type->size * 0.5f;
         if (st.buildLeft > 0.0f) { // obra en marcha: andamio de madera y una barra de progreso
-            const float k = st.buildTotal > 0.0f ? 1.0f - st.buildLeft / st.buildTotal : 0.0f;
             const XMFLOAT4 wood = { 0.45f, 0.30f, 0.16f, 0.0f };
             for (int cx = -1; cx <= 1; cx += 2) for (int cz = -1; cz <= 1; cz += 2) add(m_cube, XMMatrixScaling(0.12f, 1.6f, 0.12f) * XMMatrixTranslation(cx * half, 0.8f, cz * half) * at, wood);
             add(m_cube, XMMatrixScaling(type->size, 0.1f, 0.1f) * XMMatrixTranslation(0.0f, 1.6f, half) * at, wood);
             add(m_cube, XMMatrixScaling(type->size, 0.1f, 0.1f) * XMMatrixTranslation(0.0f, 1.6f, -half) * at, wood);
             add(m_cube, XMMatrixScaling(type->size, 0.06f, type->size) * XMMatrixTranslation(0.0f, 0.03f, 0.0f) * at, { 0.35f, 0.32f, 0.28f, 0.0f });
-            add(m_cube, XMMatrixScaling(type->size * 0.8f, 0.14f, 0.1f) * XMMatrixTranslation(0.0f, 2.0f, 0.0f) * at, { 0.1f, 0.1f, 0.12f, 0.0f });
-            add(m_cube, XMMatrixScaling((std::max)(0.02f, type->size * 0.8f * k), 0.15f, 0.12f) * XMMatrixTranslation(-type->size * 0.4f * (1.0f - k), 2.0f, 0.0f) * at, { 1.0f, 0.85f, 0.25f, 1.0f });
             continue;
         }
         // Estructura fija de la mesa: assets/models/world/station_<id>.glb (a su tamaño); sin archivo se arma con cubos.

@@ -94,3 +94,6 @@ Anterior: [Interfaz](13-interfaz.md)  |  [Índice](../README.md)  |  Siguiente: 
 - `station_level.slots = 1` y `slot_size = size` en las parcelas de cultivo y de árboles; `plantable.min_level` de Zanahoria (2) y Fresa (3).
 - Hábitats: sin pokémon de fuego en hábitats helados ni de hielo en cálidos.
 - `neon_v92.sql` incluye todo lo de v91 corregido (la migración de formas regionales fallaba si los nombres llevaban «de Alola», etc.) y se puede aplicar aunque v91 estuviera a medias.
+
+## v93
+- `pokemon.water_mode`, tabla `base_order`, `base_limit` por tipo de mesa y nivel, recompensas sin materiales de la base, más pokémon con Construir y hábitats corregidos según el modo de agua. Todo en `neon_v93.sql` (incluye v91 y v92).

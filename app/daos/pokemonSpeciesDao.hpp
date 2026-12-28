@@ -19,7 +19,9 @@ class PokemonSpeciesDao {
     public:
     std::vector<PokemonSpecies> findAll() const {
         std::vector<PokemonSpecies> species;
-        for (const auto& row : SqliteUtil::executeSelect(SELECT_POKEMON)) {
+        std::string sql = SELECT_POKEMON;
+        if (hasColumn("pokemon", "water_mode")) sql.replace(sql.find("glows"), 5, "glows, water_mode");
+        for (const auto& row : SqliteUtil::executeSelect(sql)) {
             PokemonSpecies entry;
             entry.id = DaoRow::integer(row, "id");
             entry.name = DaoRow::text(row, "name");
@@ -34,6 +36,7 @@ class PokemonSpeciesDao {
                             DaoRow::integer(row, "defense"), DaoRow::integer(row, "sp_defense"), DaoRow::integer(row, "speed") };
             entry.catchRate = DaoRow::integer(row, "catch_rate");
             entry.swims = DaoRow::integer(row, "swims") != 0;
+            entry.waterMode = row.count("water_mode") ? DaoRow::integer(row, "water_mode") : (entry.swims ? 3 : 0);
             entry.floats = DaoRow::integer(row, "floats") != 0;
             entry.flies = DaoRow::integer(row, "flies") != 0;
             entry.skates = DaoRow::integer(row, "skates") != 0;
@@ -281,5 +284,6 @@ class PokemonSpeciesDao {
 
     static constexpr const char* SELECT_POKEMON =
         "SELECT id, name, description, skill_id, skill_level, type1_id, type2_id, "
-        "hp, attack, sp_attack, defense, sp_defense, speed, catch_rate, generation_id, rarity_id, starter, swims, floats, flies, skates, glides, breathes_water, glows FROM pokemon ORDER BY id;";
+        "hp, attack, sp_attack, defense, sp_defense, speed, catch_rate, generation_id, rarity_id, starter, swims, floats, flies, skates, glides, breathes_water, glows"
+        " FROM pokemon ORDER BY id;";
 };
