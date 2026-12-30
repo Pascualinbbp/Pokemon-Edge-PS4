@@ -97,3 +97,11 @@ Anterior: [Interfaz](13-interfaz.md)  |  [Índice](../README.md)  |  Siguiente: 
 
 ## v93
 - `pokemon.water_mode`, tabla `base_order`, `base_limit` por tipo de mesa y nivel, recompensas sin materiales de la base, más pokémon con Construir y hábitats corregidos según el modo de agua. Todo en `neon_v93.sql` (incluye v91 y v92).
+
+## v94 (neon_v94.sql, acumulativo, idempotente: incluye v91–v93)
+- Constructores: solo las 13 líneas indicadas (skill 6). Límites de base: nivel 0 → 4/1/1/1, nivel ≥1 → 6/2/2/1 (cultivo/árboles/mina/incubadora).
+- `reward`: eliminadas todas las filas MATERIAL de materiales de la base en todos los grupos (suelo y cofres).
+- Auditoría: sin duplicados exactos ni referencias huérfanas; las filas "repetidas" de pokemon_move/habitat/evolution son formas regionales (columna form).
+
+## v95
+- Sistema de movimientos nuevo (550 movimientos, 29 por tipo), columnas `move.synergy` y `move.synergy_type`, efectos 300–304 (−2 propio), Azurill agua/hada. Aplicar `neon_v95.sql` y regenerar la base embebida.

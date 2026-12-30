@@ -1,4 +1,5 @@
 #pragma once
+#include "../../utils/core/loadProgress.hpp"
 #include "../../utils/core/crashUtil.hpp"
 #include <cstdio>
 #include <utility>
@@ -49,13 +50,16 @@ class GameEngine {
 
     // El mundo se construye sin tocar la GPU, así que puede hacerse en otro hilo mientras la pantalla de carga sigue dibujándose.
     Scene buildNew(const std::string& name = std::string(), bool female = false) const {
+        LoadProgress::reset();
         Scene scene(m_data);
         if (!name.empty()) scene.playerName = name;
         scene.playerFemale = female;
+        LoadProgress::set(0.99f);
         return scene;
     }
 
     Scene buildSaved(const SaveData& save) const {
+        LoadProgress::reset();
         Scene scene = save.worldSeed != 0 ? Scene(m_data, save.worldSeed) : Scene(m_data);
         float x = save.playerPosition[0], z = save.playerPosition[2];
         if (!scene.habitats.playable(x, z)) x = z = 0.0f; // partidas de antes del mundo nuevo: el inicio
@@ -75,6 +79,7 @@ class GameEngine {
         scene.restorePlots(save.farmPlots);
         scene.storage.dexProgress.restore(save.dexProgress);
         scene.progress.restore(save.playerLevel, save.playerXp, save.badgeMask);
+        LoadProgress::set(0.99f);
         return scene;
     }
 

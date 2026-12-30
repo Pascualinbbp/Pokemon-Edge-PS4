@@ -15,7 +15,9 @@ class MoveDao {
         for (const auto& row : SqliteUtil::executeSelect("SELECT id, name FROM move_class;")) classes[DaoRow::integer(row, "id")] = { DaoRow::integer(row, "id"), DaoRow::text(row, "name"), MoveClass::parse(DaoRow::text(row, "name")) };
         for (const auto& row : SqliteUtil::executeSelect("SELECT id, name, priority FROM move_tag ORDER BY id;")) data.moveTags.push_back({ DaoRow::integer(row, "id"), DaoRow::text(row, "name"), DaoRow::integer(row, "priority") });
 
-        for (const auto& row : SqliteUtil::executeSelect(std::string("SELECT m.id, m.name, m.description, m.type_id, m.class_id, m.pp, COALESCE(m.power, 0) AS power, COALESCE(m.accuracy, 0) AS accuracy, ") +
+        bool hasSynergy = false;
+        for (const auto& pragma : SqliteUtil::executeSelect("SELECT name FROM pragma_table_info('move');")) if (DaoRow::text(pragma, "name") == "synergy") hasSynergy = true;
+        for (const auto& row : SqliteUtil::executeSelect(std::string("SELECT m.id, m.name, m.description, m.type_id, m.class_id, m.pp, ") + (hasSynergy ? "COALESCE(m.synergy, '') AS synergy, COALESCE(m.synergy_type, 0) AS synergy_type, " : "'' AS synergy, 0 AS synergy_type, ") + "COALESCE(m.power, 0) AS power, COALESCE(m.accuracy, 0) AS accuracy, " +
                                                          "COALESCE(e.kind, '') AS kind, COALESCE(e.param, '') AS param, COALESCE(e.target, 'FOE') AS target, COALESCE(e.amount, 0) AS amount, COALESCE(m.effect_chance, 100) AS chance, COALESCE(e.multiplier, 1) AS multiplier, COALESCE(e.condition, '') AS condition, COALESCE(e.type_id, 0) AS spec_type "
                                                          "FROM move m LEFT JOIN effect e ON e.id = m.effect_id ORDER BY m.id;")) {
             Move move;
@@ -29,6 +31,8 @@ class MoveDao {
             move.pp = (std::max)(1, DaoRow::integer(row, "pp"));
             move.power = DaoRow::integer(row, "power");
             move.accuracy = DaoRow::integer(row, "accuracy");
+            move.synergy = DaoRow::text(row, "synergy");
+            move.synergyType = DaoRow::integer(row, "synergy_type");
             move.effect = EffectSpecDao::parse(row, DaoRow::real(row, "chance"));
             data.moves.push_back(move);
         }

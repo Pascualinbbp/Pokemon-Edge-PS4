@@ -60,6 +60,7 @@ namespace PokemonComponent {
         inline const GameData* gameData = nullptr; // para comprobar la habilidad de construir al mover entre equipo y hogar
         inline bool manage = false;              // true en el PC de la máquina del inicio: solo ahí se mueven y liberan pokémon; en el menú rápido solo se ven
         inline Place selection;
+        inline int baseView = -1;                // >=0: se está mirando un pokémon del hogar (índice de hueco; 1000+ constructores), solo lectura
         inline Held held;
         inline std::vector<SlotRect> slots;      // casillas dibujadas este fotograma (destinos posibles)
         inline std::vector<SlotRect> farmSlots;  // casillas de los trabajadores de la granja (destino al arrastrar desde el PC)
@@ -79,6 +80,7 @@ namespace PokemonComponent {
 
         inline void select(const Place& place) {
             selection = place;
+            baseView = -1;
             message.clear();
         }
 
@@ -102,6 +104,13 @@ namespace PokemonComponent {
             }
         }
 
+        inline const OwnedPokemon* baseOwned(const PokemonStorage& storage) {
+            if (baseView < 0) return nullptr;
+            const bool builder = baseView >= 1000;
+            const std::vector<OwnedPokemon>& list = builder ? storage.builders() : storage.farm();
+            const int slot = builder ? baseView - 1000 : baseView;
+            return slot >= 0 && slot < static_cast<int>(list.size()) ? &list[static_cast<size_t>(slot)] : nullptr;
+        }
         inline const OwnedPokemon* ownedAt(const PokemonStorage& storage, const Place& place) {
             const std::vector<OwnedPokemon>& list = place.inTeam ? storage.team() : storage.pc();
             return place.index >= 0 && place.index < static_cast<int>(list.size()) ? &list[place.index] : nullptr;
@@ -262,7 +271,7 @@ namespace PokemonComponent {
                                      held.active && held.from == place ? 0.35f : 1.0f, storage.fainted(*owned));
                 } else TeamCircle::empty(dl, c, radius, target);
                 if (target) dl->AddCircle(c, radius + 4.0f, GuiCards::SELECT, 40, 2.5f);
-                if (selection == place) dl->AddCircle(c, radius + 5.0f, GuiCards::SELECT, 40, 3.0f);
+                if (baseView < 0 && selection == place) dl->AddCircle(c, radius + 5.0f, GuiCards::SELECT, 40, 3.0f);
                 if (selecting && species && !storage.bound(*owned)) {
                     const ImVec2 corner(c.x + radius * 0.8f, c.y - radius * 0.8f);
                     dl->AddRectFilled(ImVec2(corner.x - 10.0f, corner.y - 10.0f), ImVec2(corner.x + 10.0f, corner.y + 10.0f), IM_COL32(0, 0, 0, 170), 4.0f);
@@ -311,7 +320,7 @@ namespace PokemonComponent {
                 const Place place{ false, i };
                 ImGui::PushID(i);
                 std::snprintf(badge, sizeof(badge), "Nv %d", owned.level);
-                const bool clicked = GuiCards::tile("##pc", ImVec2(TILE_WIDTH, TILE_HEIGHT), selection == place,
+                const bool clicked = GuiCards::tile("##pc", ImVec2(TILE_WIDTH, TILE_HEIGHT), baseView < 0 && selection == place,
                     tone(*species), [&](ImDrawList* d, const ImVec2& c, float r) { ItemIcon::creature(d, c, r, species->id, held.active && held.from == place ? 0.35f : 1.0f, 0.0f, storage.fainted(owned)); },
                     title(*species, owned).c_str(), badge);
                 ImGui::PopID();
@@ -381,8 +390,9 @@ namespace PokemonComponent {
                     else if (ImGui::IsItemFocused() && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceLeft, false)) held = { true, true, Place{}, index };
                 }
                 const bool target = open && held.active && held.base < 0 && ImGui::IsItemHovered();
+                const bool viewed = baseView == index && filled;
                 dl->AddRectFilled(a, b, builder ? IM_COL32(58, 48, 34, 255) : IM_COL32(40, 44, 58, 255), 10.0f);
-                dl->AddRect(a, b, target ? GuiCards::SELECT : (builder ? IM_COL32(230, 180, 90, filled ? 160 : 90) : IM_COL32(255, 255, 255, filled ? 70 : 40)), 10.0f, 0, target ? 3.0f : 1.5f);
+                dl->AddRect(a, b, (target || viewed) ? GuiCards::SELECT : (builder ? IM_COL32(230, 180, 90, filled ? 160 : 90) : IM_COL32(255, 255, 255, filled ? 70 : 40)), 10.0f, 0, (target || viewed) ? 3.0f : 1.5f);
                 const OwnedPokemon* owned = filled ? &list[static_cast<size_t>(slotIndex)] : nullptr;
                 const PokemonSpecies* species = owned ? data.speciesById(owned->speciesId) : nullptr;
                 if (!open) { GuiCards::centeredText(dl, ImVec2(c.x, c.y), GuiStyle::MUTED, "bloqueado", 0.9f); GuiCards::centeredText(dl, ImVec2(c.x, c.y + 22.0f), GuiStyle::MUTED, "sube la base", 0.8f); }
@@ -401,7 +411,7 @@ namespace PokemonComponent {
                     if (held.from.inTeam) sendTeamToBase(data, storage, held.from.index, filled ? index : (builder ? 1000 + static_cast<int>(storage.builders().size()) : static_cast<int>(storage.farm().size())));
                     else if (builder) sendBuilder(data, storage, held.from.index, filled ? bi : -1); else storage.sendToFarm(held.from.index, filled ? i : -1);
                     clearMarks();
-                } else if (filled && !held.active && manage) { if (builder) storage.recallFromBuilders(bi); else storage.recallFromFarm(i); }
+                } else if (filled && !held.active) { baseView = index; message.clear(); }
             }
         }
 
@@ -526,7 +536,7 @@ namespace PokemonComponent {
                 const float x1 = x + (BLOCK_W - w1) * 0.5f;
                 GuiCards::text(dl, ImVec2(x1, y), IM_COL32(255, 255, 255, 245), text, 0.9f);
                 if (vitamin) { // "+" junto al IV; gris si no quedan vitaminas o el IV ya está en su tope
-                    const bool can = inventory.count(vitamin->id) > 0 && owned.ivs[stat] < owned.ivCaps[stat];
+                    const bool can = baseView < 0 && inventory.count(vitamin->id) > 0 && owned.ivs[stat] < owned.ivCaps[stat];
                     ImGui::SetCursorScreenPos(ImVec2(x1 + w1 - BUTTON_W, y - 2.0f));
                     ImGui::PushID(700 + stat);
                     if (GuiCards::button("##vitamin", "+", ImVec2(BUTTON_W, line), can, IM_COL32(230, 140, 40, 255)) && storage.trainIv(selection.inTeam, selection.index, stat, vitaminTraining->amount)) inventory.add(vitamin->id, -1);
@@ -600,7 +610,7 @@ namespace PokemonComponent {
             ImDrawList* dl = ImGui::GetWindowDrawList();
             if (!embedded) GuiCards::panel(dl, pos, ImVec2(pos.x + size.x, pos.y + size.y)); // embedded: dentro de la pestaña de la ficha (sin marco, botones ni textos de abajo)
 
-            const OwnedPokemon* found = ownedAt(storage, selection);
+            const OwnedPokemon* found = baseOwned(storage) ? baseOwned(storage) : ownedAt(storage, selection);
             const PokemonSpecies* species = found ? data.speciesById(found->speciesId) : nullptr;
             if (!species) {
                 GuiCards::centeredText(dl, ImVec2(pos.x + size.x * 0.5f, pos.y + size.y * 0.5f), GuiStyle::MUTED, "Selecciona un pokémon", 0.95f);
@@ -645,7 +655,7 @@ namespace PokemonComponent {
                     GuiCards::text(dl, ImVec2(slot.x + 30.0f, slot.y + 5.0f), IM_COL32(255, 255, 255, 235), held->name.c_str(), 0.85f);
                     const float nameWidth = ImGui::CalcTextSize(held->name.c_str()).x * 0.85f;
                     ImGui::SetCursorScreenPos(ImVec2(slot.x + 38.0f + nameWidth, slot.y));
-                    if (GuiCards::button("##unequip", "QUITAR", ImVec2(70.0f, 24.0f), true, IM_COL32(150, 70, 70, 255))) message = ItemUse::unequip(data, storage, inventory, selection);
+                    if (GuiCards::button("##unequip", "QUITAR", ImVec2(70.0f, 24.0f), baseView < 0, IM_COL32(150, 70, 70, 255))) message = ItemUse::unequip(data, storage, inventory, selection);
                     if (ImGui::IsMouseHoveringRect(slot, ImVec2(slot.x + 30.0f + nameWidth, slot.y + 26.0f))) ImGui::SetTooltip("%s", held->description.c_str());
                 } else {
                     GuiCards::text(dl, ImVec2(slot.x, slot.y + 5.0f), GuiStyle::MUTED, "Sin objeto equipado (se da desde la mochila)", 0.8f);
@@ -654,9 +664,9 @@ namespace PokemonComponent {
 
             if (!embedded) {
                 ImGui::SetCursorScreenPos(ImVec2(pos.x + size.x - 132.0f, pos.y + headerHeight - 30.0f));
-                if (GuiCards::button("##moves", "MOVIMIENTOS", ImVec2(116.0f, 24.0f), true, IM_COL32(200, 70, 50, 255))) { editingMoves = true; MoveEditor::reset(); }
+                if (GuiCards::button("##moves", "MOVIMIENTOS", ImVec2(116.0f, 24.0f), baseView < 0, IM_COL32(200, 70, 50, 255))) { editingMoves = true; MoveEditor::reset(); }
                 ImGui::SetCursorScreenPos(ImVec2(pos.x + size.x - 132.0f - 176.0f, pos.y + headerHeight - 30.0f));
-                if (GuiCards::button("##train", "EVs Y NATURALEZA", ImVec2(164.0f, 24.0f), true, IM_COL32(60, 130, 200, 255))) editingStats = true;
+                if (GuiCards::button("##train", "EVs Y NATURALEZA", ImVec2(164.0f, 24.0f), baseView < 0, IM_COL32(60, 130, 200, 255))) editingStats = true;
             }
             if (const Nature* nature = data.nature(owned.nature)) {
                 std::snprintf(text, sizeof(text), "Naturaleza: %s", nature->name.c_str());
@@ -725,7 +735,7 @@ namespace PokemonComponent {
             } else GuiCards::centeredText(dl, c, IM_COL32(255, 255, 255, 255), "+", 1.6f);
             bool any = false;
             for (const Item& item : data.items) any = any || (ItemUse::isHeld(item) && inventory.count(item.id) > 0);
-            if (clicked) {
+            if (clicked && baseView < 0) {
                 if (any || held) ImGui::OpenPopup("##heldChooser");
                 else heldNotice = static_cast<float>(ImGui::GetTime()) + 2.5f;
             }
@@ -769,7 +779,7 @@ namespace PokemonComponent {
             const ImVec2 card(pos.x, pos.y + tabH + 10.0f);
             const ImVec2 cardSize(size.x, size.y - tabH - 10.0f);
             GuiCards::panel(dl, card, ImVec2(card.x + cardSize.x, card.y + cardSize.y));
-            const OwnedPokemon* found = ownedAt(storage, selection);
+            const OwnedPokemon* found = baseOwned(storage) ? baseOwned(storage) : ownedAt(storage, selection);
             const PokemonSpecies* species = found ? data.speciesById(found->speciesId) : nullptr;
             if (!species) {
                 GuiCards::centeredText(dl, ImVec2(card.x + cardSize.x * 0.5f, card.y + cardSize.y * 0.5f), GuiStyle::MUTED, "Selecciona un pokémon", 0.95f);
@@ -777,7 +787,7 @@ namespace PokemonComponent {
                 return;
             }
             const OwnedPokemon owned = *found;
-            if (tab == 1) {
+            if (tab == 1 && baseView < 0) {
                 MoveEditor::content(dl, data, storage, selection.inTeam, selection.index, owned, species, card, cardSize.x, cardSize.y, true);
                 ImGui::Dummy(ImVec2(0.0f, 0.0f));
                 return;
@@ -854,7 +864,7 @@ namespace PokemonComponent {
             drawHeldSlot(dl, data, storage, inventory, owned, ImVec2(card.x + leftW, card.y + topH * 0.5f));
 
             // EVs (izquierda) y naturalezas (derecha), ajustados al espacio que queda.
-            StatEditor::content(dl, data, storage, selection.inTeam, selection.index, owned, species, ImVec2(card.x, card.y + topH + 6.0f), cardSize.x, cardSize.y - topH - 8.0f, true);
+            if (baseView < 0) StatEditor::content(dl, data, storage, selection.inTeam, selection.index, owned, species, ImVec2(card.x, card.y + topH + 6.0f), cardSize.x, cardSize.y - topH - 8.0f, true);
             ImGui::Dummy(ImVec2(0.0f, 0.0f));
         }
     }
@@ -866,7 +876,8 @@ namespace PokemonComponent {
         ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0.0f, 0.0f), ImGui::GetIO().DisplaySize, IM_COL32(0, 0, 0, 170));
 
         // La selección debe seguir apuntando a algo que existe.
-        if (!detail::ownedAt(storage, detail::selection)) detail::select({ true, 0 });
+        if (detail::baseView >= 0 && !detail::baseOwned(storage)) detail::baseView = -1;
+        if (detail::baseView < 0 && !detail::ownedAt(storage, detail::selection)) detail::select({ true, 0 });
 
         const ImVec2 screen = ImGui::GetIO().DisplaySize;
         ImDrawList* dl = ImGui::GetWindowDrawList();

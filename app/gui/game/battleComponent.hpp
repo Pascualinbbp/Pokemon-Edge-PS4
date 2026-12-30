@@ -464,7 +464,7 @@ namespace BattleComponent {
                     std::snprintf(stats, sizeof(stats), "POT %s   PREC %s   PP %d/%d", move->power > 0 ? std::to_string(move->power).c_str() : "-", move->accuracy > 0 ? std::to_string(move->accuracy).c_str() : "-", me.pp[i], move->pp);
                     const float statsScale = 0.72f, statsWidth = GuiCards::textWidth(stats, statsScale);
                     const float leftEnd = x + 84.0f, statsLeft = x + w - 12.0f - statsWidth;
-                    const std::string moveLabel = move->name + (move->effect.kind == EffectSpec::Kind::SYNERGY ? " +" : "");
+                    const std::string moveLabel = move->name + (!move->synergy.empty() ? " +" : "");
                     float nameScale = 1.05f, nameWidth = GuiCards::textWidth(moveLabel.c_str(), nameScale);
                     if (nameWidth > statsLeft - leftEnd - 12.0f) { nameScale = (std::max)(0.6f, nameScale * (statsLeft - leftEnd - 12.0f) / nameWidth); nameWidth = GuiCards::textWidth(moveLabel.c_str(), nameScale); }
                     const float nameCenter = (std::clamp)(x + w * 0.5f, leftEnd + nameWidth * 0.5f + 6.0f, (std::max)(leftEnd + nameWidth * 0.5f + 6.0f, statsLeft - nameWidth * 0.5f - 6.0f)); // centrado en la tarjeta si cabe
@@ -489,7 +489,7 @@ namespace BattleComponent {
                     if (const Move* move = data.move(me.moves[s.infoMove])) {
                         const float pw = 440.0f, ph = 96.0f, px = menuLeft - 16.0f - pw, py = menuBottom - ph;
                         GuiCards::panel(dl, ImVec2(px, py), ImVec2(px + pw, py + ph));
-                        GuiCards::text(dl, ImVec2(px + 14.0f, py + 8.0f), IM_COL32(255, 255, 255, 255), (move->name + (move->effect.kind == EffectSpec::Kind::SYNERGY ? " +" : "")).c_str(), 1.0f);
+                        GuiCards::text(dl, ImVec2(px + 14.0f, py + 8.0f), IM_COL32(255, 255, 255, 255), (move->name + (!move->synergy.empty() ? " +" : "")).c_str(), 1.0f);
                         const Effect effect = firstFoe >= 0 && battle->occupied(firstFoe) && foes.size() == 1 ? effectiveness(data, *move, battle->fighter(firstFoe)) : Effect{ "", 0 };
                         if (*effect.label) GuiCards::chip(dl, ImVec2(px + pw - 14.0f - GuiCards::textWidth(effect.label, 0.7f) - 16.0f, py + 8.0f), effect.label, effect.color, 0.7f);
                         ImGui::SetCursorScreenPos(ImVec2(px + 14.0f, py + 34.0f));

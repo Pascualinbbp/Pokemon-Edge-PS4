@@ -85,8 +85,8 @@ namespace {
     constexpr float kOceanHalf = 1500.0f;
     constexpr float kHip = 0.62f;               // altura de la cadera del personaje
     constexpr float HOOK_ANIM_TIME = 1.5f;      // lo que dura la animación de recoger la caña con el pokémon enganchado
-    constexpr float kShadowNormalOffset = 0.05f; // evita el moteado en superficies casi paralelas a la luz
-    constexpr float kShadowDepthBias = 0.0001f;
+    constexpr float kShadowNormalOffset = 0.08f; // evita el moteado en superficies casi paralelas a la luz
+    constexpr float kShadowDepthBias = 0.00015f;
 
     constexpr const char* kShaderCode = R"(
         cbuffer Object : register(b0) {
@@ -148,12 +148,12 @@ namespace {
             float2 edge = abs(uv * 2.0f - 1.0f);
             float edgeFade = smoothstep(0.80f, 1.0f, max(edge.x, edge.y)); // la sombra se funde hacia el borde del mapa en vez de cortarse de golpe
             float sum = 0.0f;
-            [unroll] for (int y = 0; y <= 1; ++y) { // 2x2 lecturas con comparación por hardware (cada una ya filtra en bilineal): borde suave y mucho más barato
-                [unroll] for (int x = 0; x <= 1; ++x) {
-                    sum += ShadowMap.SampleCmpLevelZero(ShadowSampler, float2((uv.x + (x - 0.5f) * ShadowParams.x) * ShadowAtlas.x, uv.y + (y - 0.5f) * ShadowParams.x), depth);
+            [unroll] for (int y = -1; y <= 1; ++y) { // 3x3 lecturas separadas un texel, cada una con comparación bilineal por hardware: penumbra ancha y estable (sin dientes ni parpadeo)
+                [unroll] for (int x = -1; x <= 1; ++x) {
+                    sum += ShadowMap.SampleCmpLevelZero(ShadowSampler, float2((uv.x + x * ShadowParams.x) * ShadowAtlas.x, uv.y + y * ShadowParams.x), depth);
                 }
             }
-            return lerp(sum * 0.25f, 1.0f, edgeFade);
+            return lerp(sum * (1.0f / 9.0f), 1.0f, edgeFade);
         }
 
         // Luz de la lámpara de la cueva en un punto, con su propia sombra (luz puntual: la sombra sale de la lámpara, no de donde esté el jugador).
@@ -1135,7 +1135,13 @@ void Renderer3D::init(ID3D11Device* device) {
 }
 
 XMMATRIX Renderer3D::lightViewProj(const XMFLOAT3& lightDir, const XMFLOAT3& focus) {
-    const XMVECTOR toLight = XMVector3Normalize(XMLoadFloat3(&lightDir));
+    // La dirección del sol cambia sin parar y cada cambio, por pequeño que sea, hace que los bordes de la sombra "reptan" de texel en texel (parpadeo): el mapa de
+    // sombras usa la dirección redondeada a pasos de 0.4 grados, así que entre paso y paso la sombra no se mueve en absoluto.
+    XMFLOAT3 dir;
+    XMStoreFloat3(&dir, XMVector3Normalize(XMLoadFloat3(&lightDir)));
+    constexpr float kStep = 0.4f * 0.01745329252f;
+    const float azimuth = std::round(std::atan2(dir.x, dir.z) / kStep) * kStep, elevation = std::round(std::asin((std::clamp)(dir.y, -1.0f, 1.0f)) / kStep) * kStep;
+    const XMVECTOR toLight = XMVectorSet(std::sin(azimuth) * std::cos(elevation), std::sin(elevation), std::cos(azimuth) * std::cos(elevation), 0.0f);
     const XMMATRIX view = XMMatrixLookAtLH(XMVectorScale(toLight, kLightDistance), XMVectorZero(), g_XMIdentityR1);
     // El centro del volumen de sombras, en el espacio de la luz, salta de texel en texel: las sombras no tiemblan al moverse.
     XMFLOAT3 f;
@@ -1241,7 +1247,7 @@ void Renderer3D::collect(const Scene& scene) {
             XMFLOAT3 at = target.drawCenter();
             if (target.eating()) at.y -= size * 0.18f * (0.5f + 0.5f * std::sin(target.eatPhase() * 6.2831853f * 4.0f)); // picotea: la cabeza sube y baja
             if (target.alpha || target.boss) at.y = target.body.position.y + size * 0.5f; // más grande que los demás: se apoya en el suelo, no se hunde
-            addCreature(at, size, target.yaw(), target.speciesId(), target.shiny());
+            addCreature(at, size, target.yaw(), target.shownId(), target.shiny());
             if (target.alpha || target.boss) { // corona de estrellas: roja el alfa de una manada, dorada un legendario invocado
                 const XMFLOAT4 crown = target.boss ? XMFLOAT4{ 1.0f, 0.88f, 0.35f, 1.0f } : XMFLOAT4{ 1.0f, 0.18f, 0.12f, 1.0f };
                 for (int i = 0; i < 3; ++i) {
@@ -2098,8 +2104,8 @@ void Renderer3D::addStarterMachine(const Scene& scene) {
         const XMFLOAT4 padColor = { 0.30f, 0.32f, 0.38f, 0.0f };
         if (!reserve) add(m_cylinder, XMMatrixScaling(StarterMachine::BALL_RADIUS * 1.15f, 0.05f, StarterMachine::BALL_RADIUS * 1.15f) * XMMatrixTranslation(slot.x, deck + 0.0f, slot.y) * place, padColor);
         else {   // columna de soporte: sube desde el compartimento empujando la starterball; su tapa es igual que las peanas de las otras
-            const float bottom = deck - 0.9f, capHeight = 0.05f;
-            add(m_cylinder, XMMatrixScaling(StarterMachine::BALL_RADIUS * 0.9f, (std::max)(0.01f, pedestalTop - capHeight - bottom), StarterMachine::BALL_RADIUS * 0.9f) * XMMatrixTranslation(slot.x, bottom, slot.y) * place, { 0.78f, 0.80f, 0.85f, 0.0f });
+            const float bottom = deck - 1.05f, capHeight = 0.05f; // la base queda hundida en el zócalo (nunca coplanar con su suelo)
+            add(m_cylinder, XMMatrixScaling(StarterMachine::BALL_RADIUS * 0.85f, (std::max)(0.01f, pedestalTop - capHeight - bottom + 0.01f), StarterMachine::BALL_RADIUS * 0.85f) * XMMatrixTranslation(slot.x, bottom, slot.y) * place, { 0.78f, 0.80f, 0.85f, 0.0f });
             add(m_cylinder, XMMatrixScaling(StarterMachine::BALL_RADIUS * 1.0f, 0.03f, StarterMachine::BALL_RADIUS * 1.0f) * XMMatrixTranslation(slot.x, pedestalTop - capHeight - 0.02f, slot.y) * place, { 0.90f, 0.20f, 0.18f, 0.0f }); // anillo rojo como la franja de la máquina
             add(m_cylinder, XMMatrixScaling(StarterMachine::BALL_RADIUS * 1.15f, capHeight, StarterMachine::BALL_RADIUS * 1.15f) * XMMatrixTranslation(slot.x, pedestalTop - capHeight, slot.y) * place, padColor);
         }
@@ -2109,7 +2115,10 @@ void Renderer3D::addStarterMachine(const Scene& scene) {
     // cúpula de cristal: solo cristal (brillo aditivo, deja ver lo de dentro)
     add(m_dome, XMMatrixScaling(domeR, domeR * 0.75f, domeR) * XMMatrixTranslation(0.0f, deck + 0.02f, 0.0f) * place, { 0.55f, 0.85f, 1.0f, 0.22f }, false, DrawKind::GLOW);
 
-    for (const StarterMachine::Visitor& v : machine.visitors) addPerson(v.pos, v.yaw, v.outfit, v.phase, v.walking(), v.reach);
+    for (const StarterMachine::Visitor& v : machine.visitors) {
+        addPerson(v.pos, v.yaw, v.outfit, v.phase, v.walking(), v.reach);
+        if (v.pet >= 0 && v.petOut) addCreature({ v.petPos.x, v.petPos.y + Companion::SIZE * 0.5f + 0.04f * std::abs(std::sin(v.petPhase)), v.petPos.z }, Companion::SIZE, v.petYaw, v.pet, false);
+    }
 }
 
 // Combate por turnos: los dos pokémon frente a frente (con la embestida del que ataca, el temblor del que recibe y el destello del golpe).

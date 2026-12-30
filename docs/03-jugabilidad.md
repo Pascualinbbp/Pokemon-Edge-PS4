@@ -201,11 +201,11 @@ Los huevos eclosionan en la incubadora, una máquina situada junto al punto de i
 - Agua termal: el tipo de agua de la lava va en un código aparte, para que al mezclarse en la orilla con el agua termal nunca salga la textura de la lava.
 
 ### Intro y nombre del personaje (v92)
-- Al arrancar se reproduce `assets/video/intro.pev` (vídeo MJPEG propio, 24 fps) con `assets/audio/intro.wav` antes del título; se salta con Enter/Espacio/Esc/clic/mando tras 0,8 s. El vídeo omite los segundos 22–29 del original con fundido cruzado entre 21 y 30.
+- Al arrancar se reproduce `assets/video/intro.pev` (vídeo MJPEG propio, 24 fps) con `assets/audio/intro.wav` antes del título; se salta con Enter/Espacio/Esc/clic/mando tras 0,8 s. El vídeo omite los segundos 23–29 del original con corte directo.
 - Pantalla de personaje: PC escribe el nombre con el teclado físico; en PS4 se abre el teclado integrado del sistema (`sceImeDialog`, enlazado con `-lSceImeDialog -lSceCommonDialog`).
 
 ## Cambios v93
-- Intro: el vídeo omite los segundos 23–29 del original con un fundido cruzado de 2 s (21–23 con 29–31); audio recortado a la misma duración.
+- Intro: el vídeo omite los segundos 23–29 del original con corte directo, sin fundidos; audio recortado a la misma duración.
 - Personaje: el nombre es libre (sin filtros, hasta 24 caracteres) y el género se elige con dos botones circulares (♂ / ♀).
 - Carga del mundo: solo la pokéball animada (sin barra); sus anillos concéntricos giran, se separan y vuelven a cerrarse.
 - Madera, piedra, semillas y cultivos ya no aparecen sueltos en el mundo: se obtienen en la tienda de la base (semillas) o en las mesas de trabajo.
@@ -216,3 +216,16 @@ Los huevos eclosionan en la incubadora, una máquina situada junto al punto de i
 - Constructores: se ven en la base, caminan a la obra y martillean; sin barra de progreso. Hay más especies con la habilidad Construir.
 - PC: se puede pasar del equipo a los huecos de la base (trabajadores/constructores) y al revés sin pasar por el PC.
 - Pokémon salvajes: modo de agua por especie (`pokemon.water_mode`): 0 tierra, 1 anfibio, 2 superficie del agua, 3 bajo el agua, 4 seco (no aparece cerca del agua). Los pokémon de cueva se cargan siempre que estás cerca.
+
+## Cambios v94
+- **Carga**: una pokéball gris que se va llenando de color de abajo arriba según el porcentaje (con el número debajo); al 100 % entra el mundo.
+- **Vídeo de introducción**: corte limpio, sin fundidos: se quitan los segundos 23–29 del original y se une directamente (≈33,3 s); el audio se recorta a la misma duración. El último fotograma (`assets/sprites/ui/title_bg.jpg`) es el fondo de la pantalla de título, con una banda oscura difuminada tras el texto de "presiona cualquier tecla/botón".
+- **Base**: el nivel se muestra desde 1 (nivel interno 0). Nivel 1: 4 parcelas de cultivo, 1 de árboles, 1 mina, 1 incubadora. Nivel 2: 6 / 2 / 2 / 1. Cada tipo se cuenta por separado; de momento no hay más tablas.
+- **Objetos del suelo y cofres**: ya no dan materiales de la base (madera, piedra, hierro, carbón, diamante, oro, frutas, cultivos, semillas).
+- **Sombras**: dirección del sol cuantizada para el mapa de sombras (sin parpadeo), penumbra de 3x3 (PC) y offsets mayores (sin dientes).
+- **Máquina de iniciales**: cada entrenador que llega coge UNA starterball; con más de tres, se lleva una que no se ve; cuando quedan tres o menos, cada entrenador se lleva una de las visibles. Nada desaparece sin que alguien la coja.
+- **Hogar**: pulsar un pokémon de un hueco lo selecciona (datos en solo lectura); ya no lo manda al PC (se arrastra al equipo/PC).
+- **Compañero**: se defiende de cualquier atacante hostil, incluida la manada vengadora de un alfa.
+- **Cuevas**: sin separación de capas: los pokémon se cargan y descargan solo por distancia, arriba y abajo.
+- **Zorua, Zoroark y Ditto**: salvajes se ven como otro pokémon de la zona; al dañarlos o capturarlos se revelan y el PC los muestra correctos.
+- **Constructores**: Timburr, Machop, Bidoof, Dwebble, Golett, Sandygast, Tinkatink, Pawniard, Bunnelby, Mudbray, Rhyhorn, Mime Jr. y Krabby con todas sus evoluciones.

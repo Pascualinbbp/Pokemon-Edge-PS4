@@ -175,12 +175,17 @@ class CaptureTarget {
     // asigna al aparecer, para que toda la lógica de elección esté en un solo sitio.
     int speciesIndex() const { return m_speciesIndex; }
     int speciesId() const { return m_speciesId; }
+    // Disfraz (Zorua, Zoroark, Ditto): mientras nadie le haga daño ni lo capture, se ve (modelo, nombre, Pokédex) como otra especie; la real es speciesId().
+    int shownId() const { return (m_disguiseId > 0 && m_state == State::IDLE && m_hp >= 0.999f) ? m_disguiseId : m_speciesId; }
+    bool disguised() const { return m_disguiseId > 0; }
+    void setDisguise(int id) { m_disguiseId = id; }
     int level() const { return m_level; }
     bool shiny() const { return m_shiny; }
     int ballId() const { return m_ballId; } // pokéball con la que se está capturando
     void setSpecies(int index, int id, int level, bool shiny) {
         m_speciesIndex = index;
         m_speciesId = id;
+        m_disguiseId = 0;
         m_level = level;
         m_shiny = shiny;
     }
@@ -418,6 +423,7 @@ class CaptureTarget {
     float m_eatClock = 0.0f, m_eatTotal = 1.0f;
     int m_speciesIndex = -1;
     int m_speciesId = -1;
+    int m_disguiseId = 0;
     int m_level = 1;
     bool m_shiny = false;
     bool m_swims = false;

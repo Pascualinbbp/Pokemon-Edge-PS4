@@ -46,7 +46,7 @@ namespace BaseComponent {
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const Scene::BaseUpgrade up = engine.baseUpgrade();
         char title[96];
-        std::snprintf(title, sizeof(title), "ESTACIÓN DE LA BASE   Nivel %d   ·   %d pokémon trabajadores", up.level, up.workers);
+        std::snprintf(title, sizeof(title), "ESTACIÓN DE LA BASE   Nivel %d   ·   %d pokémon trabajadores", up.level + 1, up.workers);
         const ImVec2 origin = frame(dl, 2, title);
         const float y = origin.y + PAD + 48.0f;
 
@@ -56,7 +56,7 @@ namespace BaseComponent {
         const float cx = x + CARD_W * 0.5f;
         if (up.available) {
             char name[64];
-            std::snprintf(name, sizeof(name), "Subir la base al nivel %d", up.nextLevel);
+            std::snprintf(name, sizeof(name), "Subir la base al nivel %d", up.nextLevel + 1);
             GuiCards::centeredText(dl, ImVec2(cx, y + 28.0f), IM_COL32(255, 255, 255, 255), name, 1.0f);
             float line = y + 56.0f;
             if (up.nextWorkers > up.workers) { char t[64]; std::snprintf(t, sizeof(t), "+%d pokémon trabajador", up.nextWorkers - up.workers); GuiCards::centeredText(dl, ImVec2(cx, line), GuiStyle::MUTED, t, 0.8f); line += 20.0f; }

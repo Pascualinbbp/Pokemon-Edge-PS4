@@ -46,6 +46,11 @@ class StarterMachine {
         float wander = 0.0f;       // giro extra (rad) con el que se desvía de la línea recta al marcharse; cambia cada pocos segundos
         float wanderClock = 0.0f;
         bool took = false;
+        int pet = -1;              // la especie del inicial que cogió: lo sigue (como al jugador) sin hacer nada
+        DirectX::XMFLOAT3 petPos = { 0.0f, 0.0f, 0.0f };
+        float petYaw = 0.0f;
+        float petPhase = 0.0f;     // fase del bamboleo al andar
+        bool petOut = false;       // ya salió de su bola
         float walking() const { return state == State::TAKE ? 0.0f : 1.0f; }
     };
 
@@ -244,9 +249,10 @@ class StarterMachine {
 
     // Llega el momento de que un entrenador coja su inicial. Si la máquina está dentro del rango del jugador, se carga uno que entra por el borde del rango y camina hasta ella
     // (puede haber varios a la vez, según salgan los tiempos al azar); si está lejos, nadie se carga y la starterball se la lleva alguien fuera de la vista.
+    int pendingTakers() const { int n = 0; for (const Visitor& v : visitors) if (!v.took) ++n; return n; }
     void arrival() {
-        if (distanceToPlayer(POSITION.x, POSITION.z) > LOAD_RANGE) { takeOne(-1); return; }
-        if (static_cast<int>(visitors.size()) >= static_cast<int>(balls.size())) { takeOne(-1); return; } // ya vienen tantos como starterballs quedan
+        if (distanceToPlayer(POSITION.x, POSITION.z) > LOAD_RANGE) { takeOne(-1, 0.0f, 0.0f); return; } // la máquina está descargada: nadie la ve, se la lleva alguien fuera de la vista
+        if (pendingTakers() >= static_cast<int>(balls.size())) { m_clock = 2.0f; return; } // ya vienen tantos como starterballs quedan: no desaparece nada sin que alguien la coja
         for (int attempt = 0; attempt < 40; ++attempt) {
             const float angle = RandomUtil::range(0.0f, 6.2831853f);
             const float x = m_viewX + std::sin(angle) * (LOAD_RANGE - 0.5f), z = m_viewZ + std::cos(angle) * (LOAD_RANGE - 0.5f);
@@ -268,19 +274,30 @@ class StarterMachine {
             visitors.push_back(v);
             return;
         }
-        takeOne(-1); // no se encontró dónde entrar por el borde: se la lleva igualmente fuera de la vista
+        m_clock = 2.0f; // no se encontró dónde entrar por el borde: se reintenta enseguida (nada desaparece sin entrenador)
     }
 
-    // Un entrenador coge UNA starterball, siempre una de las que se ven en la máquina (así lo que desaparece de la plataforma es exactamente lo que se lleva) y se rellena el hueco.
-    void takeOne(int) {
-        if (balls.empty()) return;
-        std::vector<int> visible;
-        for (const int id : m_shown) if (id >= 0) visible.push_back(id);
-        const std::vector<int>& from = visible.empty() ? balls : visible;
-        const int pick = from[static_cast<size_t>(RandomUtil::integer(0, static_cast<int>(from.size()) - 1))];
+    // Un entrenador coge UNA starterball. Mientras quedan más de las que caben en la máquina (SHOWN), se lleva una de las que no se ven (la máquina no cambia);
+    // cuando quedan SHOWN o menos, se lleva una de las que se ven (la más cercana a él si está presente) y el hueco queda vacío: solo desaparece lo que alguien coge.
+    int takeOne(int, float fromX, float fromZ, bool present = false) {
+        if (balls.empty()) return -1;
+        std::vector<int> hidden;
+        for (const int id : balls) if (std::find(m_shown.begin(), m_shown.end(), id) == m_shown.end()) hidden.push_back(id);
+        int pick;
+        if (!hidden.empty()) pick = hidden[static_cast<size_t>(RandomUtil::integer(0, static_cast<int>(hidden.size()) - 1))];
+        else if (present) {
+            float best = 1.0e9f;
+            pick = balls.front();
+            for (const int id : balls) {
+                const DirectX::XMFLOAT2 slot = slotOf(id);
+                const float dx = POSITION.x + slot.x - fromX, dz = POSITION.z + slot.y - fromZ, d2 = dx * dx + dz * dz;
+                if (d2 < best) { best = d2; pick = id; }
+            }
+        } else pick = balls[static_cast<size_t>(RandomUtil::integer(0, static_cast<int>(balls.size()) - 1))];
         taken.push_back(pick);
         balls.erase(std::remove(balls.begin(), balls.end(), pick), balls.end());
         refreshShown();
+        return pick;
     }
 
     // Un paso de un entrenador. Devuelve false cuando se descarga (sale del rango del jugador).
@@ -288,7 +305,7 @@ class StarterMachine {
         v.age += dt;
         const float dPlayer = distanceToPlayer(v.pos.x, v.pos.z);
         if (dPlayer > UNLOAD_RANGE) { // sale del mundo (el jugador se alejó): su starterball se la lleva igualmente, fuera de la vista
-            if (!v.took && !talked) takeOne(-1);
+            if (!v.took && !talked) takeOne(-1, v.pos.x, v.pos.z);
             return false;
         }
         if (talked && v.state != Visitor::State::LEAVE) { v.state = Visitor::State::LEAVE; v.took = true; v.reach = 0.0f; } // Oak ya habló: se marcha sin coger nada
@@ -301,7 +318,7 @@ class StarterMachine {
         } else if (v.state == Visitor::State::TAKE) {
             v.timer -= dt;
             v.reach = (std::min)(1.0f, (std::min)((TAKE_SECONDS - v.timer) * 4.0f, v.timer * 4.0f + 0.4f));
-            if (v.timer <= TAKE_SECONDS * 0.5f && !v.took) { v.took = true; takeOne(-1); }
+            if (v.timer <= TAKE_SECONDS * 0.5f && !v.took) { v.took = true; v.pet = takeOne(-1, v.pos.x, v.pos.z, true); v.petOut = false; }
             if (v.timer <= 0.0f) { v.state = Visitor::State::LEAVE; v.reach = 0.0f; v.wanderClock = 0.0f; }
         } else { // LEAVE: se aleja del jugador (para salir de su rango) girando y esquivando lo que no se puede pisar, no en línea recta
             v.wanderClock -= dt;
@@ -320,6 +337,19 @@ class StarterMachine {
             const float nx = v.pos.x + std::sin(v.yaw) * WALK_SPEED * dt * 2.0f, nz = v.pos.z + std::cos(v.yaw) * WALK_SPEED * dt * 2.0f;
             if (canWalk(nx, nz)) move(v, std::sin(v.yaw) * WALK_SPEED, std::cos(v.yaw) * WALK_SPEED, dt);
             else v.wander = RandomUtil::range(-1.4f, 1.4f);
+        }
+        if (v.pet >= 0 && v.state == Visitor::State::LEAVE) { // el inicial que eligió sale de su bola y lo sigue, igual que al jugador: sin hacer nada más
+            if (!v.petOut) { v.petOut = true; v.petPos = { v.pos.x - std::sin(v.yaw) * 0.8f, v.pos.y, v.pos.z - std::cos(v.yaw) * 0.8f }; v.petYaw = v.yaw; }
+            const float keep = 1.5f;
+            const float gx = v.pos.x - std::sin(v.yaw) * keep, gz = v.pos.z - std::cos(v.yaw) * keep;
+            const float dx = gx - v.petPos.x, dz = gz - v.petPos.z, d = std::sqrt(dx * dx + dz * dz);
+            if (d > 0.05f) {
+                const float step = (std::min)(d, (WALK_SPEED * 1.3f * 2.0f * (std::min)(1.0f, d / 1.2f) + 0.3f) * dt);
+                v.petPos.x += dx / d * step; v.petPos.z += dz / d * step;
+                v.petYaw = turnToward(v.petYaw, std::atan2(dx, dz), 8.0f * dt);
+                v.petPhase += step * 6.0f;
+            }
+            v.petPos.y += (v.pos.y - v.petPos.y) * (std::min)(1.0f, 10.0f * dt);
         }
         // no atraviesa la máquina
         const float ax = v.pos.x - POSITION.x, az = v.pos.z - POSITION.z, ad = std::sqrt(ax * ax + az * az), minD = m_deckRadius + 0.35f;

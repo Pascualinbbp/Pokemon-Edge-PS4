@@ -75,8 +75,8 @@ namespace SoftShaders {
         const float texel = point ? sp[3] * sp[0] : sp[0];
         const float scaleU = point ? atlas[1] : atlas[0], offsetU = point ? atlas[3] : 0.0f, scaleV = point ? atlas[2] : 1.0f;
         float sum = 0.0f;
-        for (int y = 0; y <= 1; ++y)
-            for (int x = 0; x <= 1; ++x) sum += sampleShadow(*map, (u + (x - 0.5f) * texel) * scaleU + offsetU, (v + (y - 0.5f) * texel) * scaleV, depth);
+        for (int y = 0; y <= 1; ++y) // 2x2 lecturas separadas un texel (más ancho que el bilineal de una sola): penumbra suave sin dientes
+            for (int x = 0; x <= 1; ++x) sum += sampleShadow(*map, (u + (x - 0.5f) * 2.0f * texel) * scaleU + offsetU, (v + (y - 0.5f) * 2.0f * texel) * scaleV, depth);
         const float edge = maxf(std::fabs(u * 2.0f - 1.0f), std::fabs(v * 2.0f - 1.0f));
         return lerp(sum * 0.25f, 1.0f, smoothstep(0.80f, 1.0f, edge)); // la sombra se funde hacia el borde del mapa
     }

@@ -102,7 +102,7 @@ class WildField {
                     const float radius = wild.shown() ? UNLOAD_RADIUS : LOAD_RADIUS;
                     const bool inside = dx * dx + dz * dz <= radius * radius;
                     if (wild.shown() && wild.lifetimeOver(dt)) { wild.leave(playerX, playerZ); --alive; }
-                    const bool layerOk = wild.deepSlot() ? deepAllowed(chunk.distance) : !m_playerUnder; // nadie ve lo de otra capa
+                    const bool layerOk = true; // sin capas: se carga y descarga solo por distancia
                     const bool want = wild.speciesIndex() >= 0 && !wild.leaving() && (wild.capturing() || (inside && layerOk));
                     wild.fade(dt, want);
                     if (wild.shown()) {
@@ -226,7 +226,7 @@ class WildField {
                 y = habitats.under().floorAt(out.x, out.y);
             } else {
                 y = habitats.height(out.x, out.y);
-                if (m_visible && !m_visible(out.x, y + 0.8f, out.y)) continue; // detrás de una montaña o una cueva: se queda sin cargar
+                if (m_visible && !m_playerUnder && !m_visible(out.x, y + 0.8f, out.y)) continue; // detrás de una montaña o una cueva: se queda sin cargar
             }
             return true;
         }
@@ -317,7 +317,7 @@ class WildField {
     std::vector<CaptureTarget> makePack(int slack, CaptureTarget& leader, const DirectX::XMFLOAT2& at, float y, bool deep, const GameData& data, const HabitatMap& habitats) {
         std::vector<CaptureTarget> members;
         const int index = leader.speciesIndex();
-        if (index < 0 || index >= static_cast<int>(data.species.size()) || leader.swimsNow()) return members;
+        if (index < 0 || index >= static_cast<int>(data.species.size()) || leader.swimsNow() || leader.disguised()) return members;
         const PokemonSpecies& species = data.species[static_cast<size_t>(index)];
         if (data.legendary(species) || PokemonRules::solitary(species)) return members;
         const bool free = !alphaClaims(at.x, at.y);

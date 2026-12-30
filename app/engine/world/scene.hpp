@@ -166,6 +166,7 @@ struct Scene {
     explicit Scene(const GameData& gameData = GameData::empty(), unsigned worldSeed = RandomUtil::freshSeed()) : m_data(&gameData) {
         habitats.generate(gameData, worldSeed);
         habitats.applyTo(world);
+        LoadProgress::set(0.74f);
         weather.setup(gameData);
         inventory.setData(gameData);
         storage.setData(gameData);
@@ -173,6 +174,7 @@ struct Scene {
         // El punto de partida no tiene paredes: el terreno de salida está despejado.
         world.flat = { true, Crops::Farm::X, Crops::Farm::Z, Crops::Farm::HALF, Physics::World::START_HEIGHT }; // la granja: mundo plano aparte
         nodes = ResourceSpawn::generate(gameData, habitats, worldSeed, world);
+        LoadProgress::set(0.90f);
         home.createPool(gameData, nodes, plots);
         storage.setFarmSlots(BaseRules::workers(gameData, home.level));
         starterMachine.setup(gameData);
@@ -190,6 +192,7 @@ struct Scene {
         trainers.push_back(Trainer("Tienda de la base", Trainer::Style::SEEDS, Crops::Farm::X + 4.5f, Crops::Farm::Z + 2.5f, { 0.55f, 0.42f, 0.18f })); // tienda de la base, junto al portal (por ahora solo vende semillas)
         trainers.push_back(Trainer("Enfermera Joy", Trainer::Style::NURSE, 8.0f, 10.0f, { 0.96f, 0.58f, 0.72f }));
         m_home = player.body.position;
+        LoadProgress::set(0.96f);
         for (const Skill& skill : gameData.skills) if (PlayerActions::parse(skill.animation) == PlayerAction::FISH) m_fishSkill = skill.id;
     }
 
@@ -245,7 +248,7 @@ struct Scene {
                     [this](float x, float y, float z) { return canSee(x, y, z); });
 
         for (const CaptureTarget* target : wild.loaded()) { // lo que se ve de cerca queda registrado en la Pokédex
-            if (target->hittable() && target->speciesIndex() >= 0 && nearPlayer(target->body.position, SEEN_RANGE) && visible(*target)) storage.markSeen(target->speciesId());
+            if (target->hittable() && target->speciesIndex() >= 0 && nearPlayer(target->body.position, SEEN_RANGE) && visible(*target)) storage.markSeen(target->shownId());
         }
 
         if (input.lockCancel) lockedTarget = nullptr;
@@ -561,7 +564,7 @@ struct Scene {
         }
         if (!noticeText.empty()) s.noticeText = &noticeText;
         if (ia.kind == Interaction::WEAKENED && m_weak) {
-            const PokemonSpecies* species = m_data->speciesById(m_weak->speciesId());
+            const PokemonSpecies* species = m_data->speciesById(m_weak->shownId());
             s.interactVerb = CAPTURE_VERB;
             s.interactTarget = species ? &species->name : &GROUND_NAME;
         } else if (ia.kind == Interaction::CHEST) {
@@ -751,7 +754,7 @@ struct Scene {
             }
         };
         for (const CaptureTarget* target : wild.loaded()) {
-            if (target->hittable()) add(target->speciesId(), target->level(), target->shiny(), { target->body.position.x, target->body.position.y + CaptureTarget::SIZE, target->body.position.z }, target->hpFraction());
+            if (target->hittable()) add(target->shownId(), target->level(), target->shiny(), { target->body.position.x, target->body.position.y + CaptureTarget::SIZE, target->body.position.z }, target->hpFraction());
         }
         if (companion.active() && !companion.changing() && storage.active()) {
             const OwnedPokemon& lead = *storage.active();
@@ -1761,6 +1764,17 @@ struct Scene {
         target.setSwims(chosen.waterMode >= 2 && chosen.waterMode <= 3 ? true : chosen.waterMode == 1 && depthHere > WildSpawn::MAX_LAND_DEPTH);
         target.setMotion(chosen.floats, chosen.flies, chosen.skates, chosen.glides);
         if (chosen.waterMode == 2 || (chosen.waterMode == 1 && depthHere > WildSpawn::MAX_LAND_DEPTH)) target.setDive(0.0f, true); // se queda en la superficie
+        if (chosen.name == "Zorua" || chosen.name == "Zoroark" || chosen.name == "Ditto") { // se hace pasar por otro pokémon de por aquí
+            const WildSpawn::Context context = spawnContext(target.body.position.x, target.body.position.z, 0, target.deepSlot());
+            for (int attempt = 0; attempt < 12; ++attempt) {
+                const int other = WildSpawn::pick(*m_data, context);
+                if (other < 0 || other == index) continue;
+                const PokemonSpecies& mask = m_data->species[static_cast<size_t>(other)];
+                if (mask.name == "Zorua" || mask.name == "Zoroark" || mask.name == "Ditto" || m_data->legendary(mask) || mask.waterMode != chosen.waterMode) continue;
+                target.setDisguise(mask.id);
+                break;
+            }
+        }
         return perchOnTree(target, m_data->species[index].name);
     }
 
@@ -1993,7 +2007,10 @@ struct Scene {
         const auto distance2 = [&](const DirectX::XMFLOAT3& at) { return Geometry::distance2XZ(at, companion.body.position); };
         const auto inRange = [&](const DirectX::XMFLOAT3& at) { return nearPlayer(at, Companion::SEARCH_RANGE); };
         // En un duelo siempre pelea; si un alfa nos ataca también se defiende aunque esté en recolección (en captura sigue capturando).
-        const bool alphaFight = storage.mode == CompanionRules::Mode::COLLECT && m_engaged && m_engaged->alpha && m_engaged->hostile && engagedValid(CompanionRules::Mode::BATTLE);
+        if (species && (!m_engaged || !m_engaged->hostile)) { // quien nos ataca (el alfa o su manada vengadora) tiene prioridad sobre cualquier otra cosa
+            if (CaptureTarget* attacker = nearestWild(Companion::SEARCH_RANGE, [&](const CaptureTarget& t) { return t.hostile && !t.boss && hitOn(t).lands(); })) { m_engaged = attacker; m_captureRest = 0.0f; }
+        }
+        const bool alphaFight = m_engaged && m_engaged->hostile && engagedValid(CompanionRules::Mode::BATTLE);
         const CompanionRules::Mode mode = (m_duelTrainer >= 0 || alphaFight) ? CompanionRules::Mode::BATTLE : storage.mode;
         tickCollectWindow(dt);
         // Lo que ya empezó (un árbol a medio talar, una roca a medio picar) lo termina aunque se cierre la ventana de recolección, pero no encadena el siguiente.
@@ -2050,7 +2067,7 @@ struct Scene {
         m_captureRest = (std::max)(0.0f, m_captureRest - dt);
         // Ataca al mismo salvaje hasta terminar con él (en captura, hasta dejarlo en el punto de captura rápida); el descanso
         // antes de ir a por otro empieza entonces, no tras cada golpe.
-        const bool defending = m_engaged && m_engaged->alpha && m_engaged->hostile && engagedValid(mode); // un alfa nos ataca: en recolección también se defiende
+        const bool defending = m_engaged && m_engaged->hostile && engagedValid(mode); // un alfa nos ataca: en recolección también se defiende
         if (m_engaged && ((mode == CompanionRules::Mode::COLLECT && !defending) || !engagedValid(mode))) {
             m_engaged = nullptr;
             if (mode != CompanionRules::Mode::COLLECT) m_captureRest = RandomUtil::range(CompanionRules::CAPTURE_REST_MIN, CompanionRules::CAPTURE_REST_MAX);
@@ -2934,7 +2951,7 @@ struct Scene {
                 if (!creature->shown() || creature->body.underground || creature->body.underwater) continue;
                 const DirectX::XMFLOAT3& c = creature->body.position;
                 if (!Geometry::within(c, p, FOOTPRINT_RANGE)) continue; // solo las cercanas se dibujan: no vale la pena marcar las lejanas
-                footprints.step(creature, c.x, c.y + 0.01f, c.z, creature->yaw(), CaptureTarget::SIZE, Footprints::shapeOf(creature->speciesId()), creature->body.onGround, sand);
+                footprints.step(creature, c.x, c.y + 0.01f, c.z, creature->yaw(), CaptureTarget::SIZE, Footprints::shapeOf(creature->shownId()), creature->body.onGround, sand);
             }
             for (const Fruit& fruit : fruits) {
                 if (std::hypot(fruit.body.velocity.x, fruit.body.velocity.z) < 0.4f) continue; // solo deja marca mientras rueda

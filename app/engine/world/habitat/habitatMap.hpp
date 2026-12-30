@@ -1,4 +1,5 @@
 #pragma once
+#include "../../../utils/core/loadProgress.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -95,21 +96,21 @@ class HabitatMap {
         std::mt19937 random(seed);
         m_random = &random;
 
-        bindHabitats(data);
-        planWorld(data);
-        placeZones(data);
-        placeSeabed(data);
-        bakeGround();
-        shapeSeabed();
-        raiseVolcanoes();
-        carveLakes(data, false);
-        carveRivers(data);
-        carveLavaFlows();
-        placeGeysers(data);
-        carveLakes(data, true); // charcas
-        buildRegions(data);     // antes de cerrar el agua: la isla del cielo tiene su propio mar de nubes
-        finishWater();
-        bakeGrip(data);
+        bindHabitats(data); LoadProgress::set(0.065f);
+        planWorld(data); LoadProgress::set(0.111f);
+        placeZones(data); LoadProgress::set(0.156f);
+        placeSeabed(data); LoadProgress::set(0.201f);
+        bakeGround(); LoadProgress::set(0.247f);
+        shapeSeabed(); LoadProgress::set(0.292f);
+        raiseVolcanoes(); LoadProgress::set(0.337f);
+        carveLakes(data, false); LoadProgress::set(0.383f);
+        carveRivers(data); LoadProgress::set(0.428f);
+        carveLavaFlows(); LoadProgress::set(0.473f);
+        placeGeysers(data); LoadProgress::set(0.519f);
+        carveLakes(data, true); // charcas LoadProgress::set(0.564f);
+        buildRegions(data);     // antes de cerrar el agua: la isla del cielo tiene su propio mar de nubes LoadProgress::set(0.609f);
+        finishWater(); LoadProgress::set(0.655f);
+        bakeGrip(data); LoadProgress::set(0.700f);
         m_random = nullptr;
     }
 

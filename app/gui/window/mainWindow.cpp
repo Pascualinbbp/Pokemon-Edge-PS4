@@ -58,6 +58,7 @@ namespace {
     constexpr float kSavedNoticeFadeOut = 0.5f;  // desvanecido final del aviso
 
     Texture g_logo;
+    Texture g_titleBg; // fondo del título: el último fotograma del vídeo de introducción
     GameState g_state = GameState::INTRO; // al arrancar suena primero el vídeo de introducción
     float g_loadTimer = 0.0f;   // segundos desde que empezó la carga
     int g_selectedSlot = -1;    // ranura pendiente de confirmar en la pantalla de reemplazo
@@ -103,6 +104,7 @@ void MainWindow::init() {
     GraphicsDevice::init();
     Platform::bootLog("GraphicsDevice::init correcto");
     Platform::bootScreen(2, kBootSteps);
+    AssetTexture::load("sprites/ui/title_bg.jpg", g_titleBg);
     AssetTexture::load("sprites/ui/logo.png", g_logo); // el logo es opcional: si falla solo se registra
     Platform::bootLog("logo cargado");
     Platform::bootScreen(3, kBootSteps);
@@ -134,6 +136,7 @@ void MainWindow::cleanup() {
     InputHandler::setMouseCapture(false);
     SessionManager::engine().cleanup();
     g_logo.srv.Reset();
+    g_titleBg.srv.Reset();
 
     // ImGui debe cerrarse ANTES de liberar el dispositivo D3D.
     if (ImGui::GetCurrentContext()) {
@@ -289,7 +292,7 @@ void MainWindow::run() {
         }
         switch (g_state) {
             case GameState::TITLE_SCREEN:
-                TitleComponent::render(g_state, logoId, g_logo.width, g_logo.height);
+                TitleComponent::render(g_state, logoId, g_logo.width, g_logo.height, (ImTextureID)(intptr_t)g_titleBg.srv.Get());
                 break;
             case GameState::MAIN_MENU:
                 switch (MenuComponent::render(g_state, SaveManager::hasSaves())) {

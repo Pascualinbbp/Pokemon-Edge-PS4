@@ -288,9 +288,9 @@ class Battle {
     // Primer rival en pie de ese hueco (para habilidades y efectos sin objetivo elegido); -1 si no queda ninguno.
     // Sinergia: en dobles, el movimiento '+' gana potencia si el compañero tiene su tipo (cualquiera de los dos del compañero vale).
     bool synergyActive(int slot, const Move& move) const {
-        if (move.effect.kind != EffectSpec::Kind::SYNERGY) return false;
+        if (move.synergy.empty()) return false;
         const int ally = allyOf(slot);
-        return ally >= 0 && BattleRules::hasType(cur(ally), BattleRules::moveTypeOf(*m_data, cur(slot), move));
+        return ally >= 0 && BattleRules::hasType(cur(ally), move.synergyType > 0 ? move.synergyType : BattleRules::moveTypeOf(*m_data, cur(slot), move));
     }
     int allyOf(int slot) const { for (int other = 0; other < SLOTS; ++other) if (other != slot && sideOf(other) == sideOf(slot) && inField(other)) return other; return -1; }
     int opponentOf(int slot) const { const std::vector<int> list = aliveSlots(1 - sideOf(slot)); return list.empty() ? -1 : list.front(); }
@@ -722,7 +722,7 @@ class Battle {
                 if (foe.illusion && !broken) { foe.illusion = false; say("¡La ilusión de " + foe.name + " se rompe y el golpe no le alcanza!"); return; }
             }
             const bool crit = BattleRules::isCrit(*m_data, me, foe, move, RandomUtil::range(0.0f, 1.0f));
-            const BattleRules::Damage d = BattleRules::damage(*m_data, me, foe, move, crit, RandomUtil::range(0.0f, 1.0f), effectiveWeather(), synergyActive(slot, move));
+            const BattleRules::Damage d = BattleRules::damage(*m_data, me, foe, move, crit, RandomUtil::range(0.0f, 1.0f), effectiveWeather(), synergyActive(slot, move) && move.synergy == "POWER");
             if (d.immune) { say("No afecta a " + who(foe, target) + "..."); return; }
             int amount = (std::max)(1, d.amount);
             if (amount >= foe.hp && foe.hp > 1) {
@@ -752,7 +752,11 @@ class Battle {
                 if (!me.fainted()) fireTrigger(slot, Ability::Trigger::ON_KO, target);
             }
         }
-        if (move.effect.active() && me.status != Status::DESTABILIZED) applyEffect(move.effect, slot, target, dealt, &move); // un desestabilizado solo hace el daño del movimiento
+        if (move.effect.active() && me.status != Status::DESTABILIZED) {
+            EffectSpec effect = move.effect;
+            if (move.synergy == "CHANCE" && synergyActive(slot, move)) effect.chance = (std::min)(100.0f, effect.chance * 3.0f); // sinergia: el efecto secundario es mucho más probable
+            applyEffect(effect, slot, target, dealt, &move);
+        } // un desestabilizado solo hace el daño del movimiento
     }
 
     // Cambia un nivel de estadística de ese hueco; 'source' = quien lo provoca (-1 = nadie / él mismo). Un hechizado recibe lo contrario; Coraza reflejo devuelve las bajadas; Oportunista copia las subidas.

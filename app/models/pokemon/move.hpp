@@ -25,6 +25,8 @@ struct Move {
     int id = -1;
     std::string name;
     std::string description;
+    int synergyType = 0;   // tipo que debe tener el compañero (0 = el del propio movimiento)
+    std::string synergy;   // sinergia (+): '' = ninguna; 'POWER' = ×1.5 de daño y 'CHANCE' = ×3 de probabilidad del efecto secundario, si el compañero (dobles) comparte el tipo del movimiento
     int typeId = -1;
     int classId = -1;
     MoveClass::Kind kind = MoveClass::Kind::PHYSICAL;
